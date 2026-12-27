@@ -8,9 +8,12 @@ import * as flow from "../workout.js";
 
 /** Выбор программы: и при знакомстве, и из настроек. */
 export function programList(audience, activeId, onPick) {
-  return h("ul", { class: "programs" }, catalog.programsFor(audience).map((p) =>
-    h("li", null, h("button", { type: "button", "aria-pressed": String(p.id === activeId), onclick: () => onPick(p) },
-      h("b", null, p.title), h("span", null, p.description)))));
+  return [["gym", "В зале"], ["home", "Дома"]].map(([place, title]) => [
+    h("h2", null, title),
+    h("ul", { class: "programs" }, catalog.programsFor(audience, place).map((p) =>
+      h("li", null, h("button", { type: "button", "aria-pressed": String(p.id === activeId), onclick: () => onPick(p) },
+        h("b", null, p.title), h("span", null, p.description))))),
+  ]);
 }
 
 function onboarding(app) {

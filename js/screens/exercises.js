@@ -11,6 +11,7 @@ export function picker(app, onPick, state = { query: "", group: "" }) {
     const favorites = app.store.favorites();
     let found = catalog.search(state.query);
     if (state.group === "fav") found = found.filter((ex) => favorites.includes(ex.id));
+    else if (state.group === "home") found = found.filter(catalog.isHome);
     else if (state.group) found = found.filter((ex) => ex.group === state.group);
     list.replaceChildren(...found.map((ex) => h("li", null,
       h("button", { type: "button", class: "item", onclick: () => onPick(ex.id) },
@@ -29,7 +30,7 @@ export function picker(app, onPick, state = { query: "", group: "" }) {
   };
   const chips = h("div", { class: "filters", role: "group", "aria-label": "Группа мышц" });
   const drawChips = () => {
-    const options = [["", "Все"], ["fav", "Избранное"], ...Object.entries(catalog.GROUPS)];
+    const options = [["", "Все"], ["fav", "Избранное"], ["home", "Дома"], ...Object.entries(catalog.GROUPS)];
     chips.replaceChildren(...options.map(([key, title]) => h("button", {
       type: "button", class: "chip", "aria-pressed": String(state.group === key),
       onclick: () => { state.group = key; drawChips(); draw(); },

@@ -11,6 +11,9 @@ const MEDIA =
   "https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/7455efae41b330c265e7cd4b78dfa848e7ce5ebd/";
 const ASSISTED = new Set(["0009", "0017", "0019"]); // гравитрон: вес - это противовес
 const BODYWEIGHT = new Set(["вес тела", "турник", "брусья", "скамья", "скакалка", "гриф в стойке", "ролик"]);
+// Домашний набор: гантели, турник, свой вес. Кроме того, что без скамьи или тумбы не сделать.
+const HOME = new Set(["гантели", "гантель", "вес тела", "турник"]);
+const NEEDS_BENCH = new Set(["0308", "0314", "0318", "0319", "0327", "0431", "0489"]);
 const TIMED = new Set(["2135", "0705"]);
 
 let exercises = [];
@@ -36,13 +39,15 @@ export const exercise = (id) =>
     secondary: [], steps: [], gif: "", form_profile: "generic", alternatives: [],
   };
 
-export const programsFor = (audience) => programs.filter((p) => p.audience === audience);
+export const programsFor = (audience, place = "gym") =>
+  programs.filter((p) => p.audience === audience && (p.place ?? "gym") === place);
 export const program = (id) => programs.find((p) => p.id === id) ?? null;
 
 export const gifUrl = (ex) => (ex.gif ? MEDIA + ex.gif : "");
 export const thumbUrl = (ex) =>
   ex.gif ? MEDIA + ex.gif.replace(/^videos\//, "images/").replace(/\.gif$/, ".jpg") : "";
 
+export const isHome = (ex) => HOME.has(ex.equipment) && !NEEDS_BENCH.has(ex.id);
 export const isBarbell = (ex) => ex.equipment === "штанга";
 export const isAssisted = (ex) => ASSISTED.has(ex.id);
 export const isBodyweight = (ex) => BODYWEIGHT.has(ex.equipment);

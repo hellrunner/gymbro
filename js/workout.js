@@ -62,10 +62,22 @@ export const removeSet = (store, pos, index) =>
     w.items[pos].done.splice(index, 1);
   });
 
-/** Замены исходного упражнения плюс оно само, кроме текущего. */
-export function alternatives(item) {
+export const atHome = (workout) => catalog.program(workout.p)?.place === "home";
+
+/** Замены исходного упражнения плюс оно само, кроме текущего. Дома - только то, что можно сделать дома. */
+export function alternatives(item, home = false) {
   const planned = catalog.exercise(item.planned);
-  return [...new Set([item.planned, ...planned.alternatives])].filter((id) => id !== item.ex);
+  let ids = planned.alternatives;
+  if (home) {
+    const same = catalog.allExercises()
+      .filter((ex) => ex.group === planned.group && ex.id !== planned.id && catalog.isHome(ex));
+    const close = same.filter((ex) => ex.target === planned.target);
+    ids = [
+      ...ids.filter((id) => catalog.isHome(catalog.exercise(id))),
+      ...(close.length ? close : same).map((ex) => ex.id),
+    ];
+  }
+  return [...new Set([item.planned, ...ids])].filter((id) => id !== item.ex).slice(0, 5);
 }
 
 /** Уже сделанные подходы остаются за прежним упражнением, новое встаёт следом. */

@@ -153,9 +153,10 @@ function technique(ex) {
 }
 
 function swapSheet(app, pos) {
-  const item = app.store.active().items[pos];
-  const choices = flow.alternatives(item);
-  sheet("Тренажёр занят?", (close) => [
+  const workout = app.store.active();
+  const home = flow.atHome(workout);
+  const choices = flow.alternatives(workout.items[pos], home);
+  sheet(home ? "Чем заменить?" : "Тренажёр занят?", (close) => [
     choices.length
       ? h("ul", { class: "choices" }, choices.map((id) => {
         const ex = catalog.exercise(id);
