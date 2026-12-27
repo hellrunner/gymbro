@@ -60,6 +60,17 @@ export function weekStart(date) {
   return day;
 }
 
+/** Подходы на каждую группу мышц за последние 7 дней: [[группа, подходы]]. Кардио не считаем. */
+export function muscleSets(workouts, now, groups) {
+  const since = now / 1000 - 7 * 86_400;
+  const counts = new Map(groups.filter((g) => g !== "cardio").map((g) => [g, 0]));
+  for (const [exId, sets] of workouts.filter((w) => w.s > since).flatMap((w) => w.x)) {
+    const { group } = exercise(exId);
+    if (counts.has(group)) counts.set(group, counts.get(group) + sets.length);
+  }
+  return [...counts];
+}
+
 /** Объём по неделям, последняя - текущая. */
 export function weeklyVolume(workouts, today, weeks = 8) {
   const first = weekStart(today);

@@ -97,7 +97,7 @@ export function gif(ex) {
 }
 
 export function thumb(ex) {
-  const box = h("span", { class: "thumb" });
+  const box = h("span", { class: `thumb ${ex.group && `g-${ex.group}`}` });
   if (!ex.gif) return box;
   const image = h("img", {
     alt: "", loading: "lazy", crossorigin: "anonymous", decoding: "async",

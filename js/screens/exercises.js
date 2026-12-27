@@ -32,7 +32,7 @@ export function picker(app, onPick, state = { query: "", group: "" }) {
   const drawChips = () => {
     const options = [["", "Все"], ["fav", "Избранное"], ["home", "Дома"], ...Object.entries(catalog.GROUPS)];
     chips.replaceChildren(...options.map(([key, title]) => h("button", {
-      type: "button", class: "chip", "aria-pressed": String(state.group === key),
+      type: "button", class: `chip ${catalog.GROUPS[key] ? `dot g-${key}` : ""}`, "aria-pressed": String(state.group === key),
       onclick: () => { state.group = key; drawChips(); draw(); },
     }, title)));
   };

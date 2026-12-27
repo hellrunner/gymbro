@@ -6,7 +6,7 @@ import {
 import * as catalog from "../catalog.js";
 import { bars, curve, lineChart, volumeChart } from "../charts.js";
 import {
-  bestE1rm, bestReps, bestWeighted, historyOf, setsOf, tonnage, weeklyVolume,
+  bestE1rm, bestReps, bestWeighted, historyOf, muscleSets, setsOf, tonnage, weeklyVolume,
 } from "../records.js";
 import {
   button, date, h, icon, iconButton, number, plural, s, segmented, setLabel, sheet, thumb, tons,
@@ -201,6 +201,22 @@ function volume(workouts) {
   ];
 }
 
+const ENOUGH = 10; // подходов в неделю: ориентир для роста мышц
+
+function muscles(workouts) {
+  const list = muscleSets(workouts, Date.now(), Object.keys(catalog.GROUPS));
+  const top = Math.max(ENOUGH, ...list.map(([, n]) => n));
+  return [
+    h("h2", null, "Мышцы за 7 дней"),
+    h("ul", { class: "balance" }, list.map(([group, n]) =>
+      h("li", { class: `g-${group}` },
+        h("span", null, catalog.GROUPS[group]),
+        h("progress", { max: top, value: n, "aria-label": `${catalog.GROUPS[group]}: ${plural(n, "подход", "подхода", "подходов")}` }),
+        h("b", null, String(n))))),
+    h("p", { class: "note" }, `Число - это подходы. Для роста хватает около ${ENOUGH} в неделю. Считаю только главную мышцу упражнения, помогающие не в счёт.`),
+  ];
+}
+
 function workoutList(app, workouts) {
   return h("ul", { class: "sessions" }, workouts.slice().reverse().map((w) =>
     h("li", null, h("button", { type: "button", onclick: () => app.router.go("session", { id: w.id }) },
@@ -240,7 +256,7 @@ function badges(workouts) {
 }
 
 const VIEWS = {
-  strength: ["Сила", (app, workouts) => [strength(app, workouts), weightSection(app), volume(workouts)]],
+  strength: ["Сила", (app, workouts) => [strength(app, workouts), weightSection(app), volume(workouts), muscles(workouts)]],
   calendar: ["Календарь", calendar],
   rewards: ["Награды", (app, workouts) => [
     hero(app, workouts), badges(workouts),

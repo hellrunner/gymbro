@@ -125,6 +125,42 @@ export function suggestion(workout, pos, workouts, bar) {
   return { weight: catalog.isBarbell(ex) ? bar : null, reps: parseInt(item.reps, 10) || 10 };
 }
 
+const LONG_BREAK = 21 * 86_400;
+
+/**
+ * Что делать с весом сегодня: {kind: "up"|"break"|"harder"|"hold", weight, reps, high} или null.
+ * Прибавляем, когда в прошлый раз все плановые подходы дошли до верха диапазона.
+ */
+export function advice(workout, pos, workouts) {
+  const item = workout.items[pos];
+  if (isTimedItem(item) || workout.items.some((i) => i.ex === item.ex && i.done.length)) return null;
+  const last = lastTime(workouts, item.ex);
+  const [low, high = low] = (item.reps.match(/\d+/g) ?? []).map(Number);
+  const sets = last?.sets.filter((s) => !s[2]) ?? [];
+  if (!sets.length || !low) return null;
+  const ex = catalog.exercise(item.ex);
+  const assisted = catalog.isAssisted(ex);
+  const weights = sets.map((s) => s[0] ?? 0);
+  const weight = assisted ? Math.min(...weights) : Math.max(...weights);
+  if (unix() - last.workout.e > LONG_BREAK) return { kind: "break", weight, reps: low, high };
+  const full = sets.filter((s) => (s[0] ?? 0) === weight && s[1] >= high).length >= item.sets;
+  if (!full) return { kind: "hold", weight, reps: low, high };
+  if (!weight) return { kind: "harder", weight, reps: low, high };
+  // Лёгкие гантели и блоки: 2,5 кг сразу - слишком большой шаг.
+  const step = weight < 20 && !catalog.isBarbell(ex) ? 1 : 2.5;
+  return { kind: "up", weight: assisted ? Math.max(0, weight - step) : weight + step, reps: low, high };
+}
+
+/** Побил ли подход всё, что было до него. Без прошлых тренировок рекордов нет. */
+export function isRecord(workout, pos, index, workouts) {
+  const item = workout.items[pos];
+  const past = historyOf(workouts, item.ex).flatMap((h) => h.sets);
+  if (!past.length) return false;
+  const earlier = workout.items.slice(0, pos).filter((i) => i.ex === item.ex).flatMap((i) => i.done);
+  const before = [...past, ...earlier, ...item.done.slice(0, index)];
+  return Boolean(newRecord([item.done[index]], before, catalog.isAssisted(catalog.exercise(item.ex))));
+}
+
 export const isComplete = (workout) => workout.items.every((i) => i.done.length >= i.sets);
 export const setCount = (workout) => workout.items.reduce((n, i) => n + i.done.length, 0);
 

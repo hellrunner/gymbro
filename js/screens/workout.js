@@ -84,6 +84,27 @@ function stopwatch(plan, onDone) {
 
 // --- шторки ---
 
+/** Подсказка по весу перед первым подходом. */
+function adviceBox(app, tip, ex, draft) {
+  const kg = `${number(tip.weight)} кг`;
+  const assisted = catalog.isAssisted(ex);
+  const text = {
+    up: [assisted ? "Пора убавить противовес" : "Пора прибавить",
+      `${kg} на ${tip.reps}. В прошлый раз все подходы дошли до ${tip.high}.`],
+    harder: ["Пора усложнить", `Все подходы дошли до ${tip.high}. Добавь вес или опускайся медленнее.`],
+    hold: [tip.weight ? `Вес тот же, ${kg}` : "Цель на сегодня",
+      `Доведи все подходы до ${tip.high}, потом ${tip.weight ? (assisted ? "убавим противовес" : "прибавим") : "усложним"}.`],
+    break: ["Был перерыв", "Начни не тяжелее прошлого раза, рекорды подождут."],
+  }[tip.kind];
+  return h("section", { class: `advice ${tip.kind}` },
+    h("div", null, h("b", null, text[0]), h("p", null, text[1])),
+    tip.kind === "up" && button("Поставить", () => {
+      Object.assign(draft, { weight: tip.weight || null, reps: tip.reps });
+      tg.haptic("select");
+      app.router.refresh();
+    }, "small"));
+}
+
 function editSet(app, pos, index) {
   const workout = app.store.active();
   const item = workout.items[pos];
@@ -164,7 +185,8 @@ function log(app, draft) {
   if (app.store.profile().restTimer && flow.needsRest(workout, pos)) app.timer.start(workout.items[pos].rest);
   else app.timer.stop();
   app.router.refresh();
-  toast(`Записал ${setLabel(workout.items[pos].done[index])}`, {
+  const record = flow.isRecord(workout, pos, index, app.store.workouts());
+  toast(`${record ? "Рекорд!" : "Записал"} ${setLabel(workout.items[pos].done[index])}`, {
     action: "Отменить",
     onAction: () => {
       flow.removeSet(app.store, pos, index);
@@ -261,6 +283,7 @@ export function workout(app) {
   const fields = setFields(ex, timed, draft, bar);
   const last = flow.lastTime(workouts, item.ex);
   const complete = item.done.length >= item.sets;
+  const tip = flow.advice(active, pos, workouts);
 
   const main = h("div", { class: `exercise ${fields.plates ? "barbell-day" : ""}` },
     gif(ex),
@@ -269,16 +292,20 @@ export function workout(app) {
       h("b", null, `${item.sets} × ${item.reps}`), ` отдых ${clock(item.rest)}`),
     h("div", { class: "today" },
       h("h2", null, `Сегодня ${item.done.length} из ${item.sets}`),
-      h("ul", { class: "chips" }, item.done.map((set, index) =>
-        h("li", null, h("button", {
-          type: "button", class: "chip done", "aria-label": `Подход ${index + 1}: ${setLabel(set)}. Изменить`,
+      h("ul", { class: "chips" }, item.done.map((set, index) => {
+        const record = flow.isRecord(active, pos, index, workouts);
+        return h("li", null, h("button", {
+          type: "button", class: `chip done ${record ? "gold" : ""}`,
+          "aria-label": `Подход ${index + 1}: ${setLabel(set)}${record ? ", рекорд" : ""}. Изменить`,
           onclick: () => editSet(app, pos, index),
-        }, setLabel(set)))),
+        }, record && icon("star"), setLabel(set)));
+      }),
       Array.from({ length: Math.max(0, item.sets - item.done.length) }, () =>
         h("li", { class: "chip todo", "aria-hidden": "true" })))),
     h("p", { class: "last-time" }, last
       ? `Прошлый раз, ${date(last.workout.e, { day: "numeric", month: "short" })}: ${last.sets.map(setLabel).join(", ")}`
       : "Ещё не делал это упражнение"),
+    tip && adviceBox(app, tip, ex, draft),
     h("div", { class: "tools" },
       h("button", { type: "button", onclick: () => technique(ex) }, icon("info"), "Техника"),
       h("button", { type: "button", onclick: () => swapSheet(app, pos) }, icon("swap"), "Замена"),

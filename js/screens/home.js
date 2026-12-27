@@ -60,6 +60,14 @@ function planRows(items) {
   }));
 }
 
+/** Какие мышцы сегодня работают: заодно объясняет цвета у картинок. */
+function muscleTags(items) {
+  const groups = new Set(items.map((item) => catalog.exercise(item.ex ?? item.exercise_id).group));
+  return h("ul", { class: "muscles", "aria-label": "Мышцы сегодня" },
+    Object.keys(catalog.GROUPS).filter((g) => groups.has(g)).map((g) =>
+      h("li", { class: `g-${g}` }, catalog.GROUPS[g])));
+}
+
 function chooseDay(app, program, current, onPick) {
   sheet("Что сегодня делаем?", (close) => [
     h("ul", { class: "choices" }, program.days.map((day) =>
@@ -99,6 +107,7 @@ export function home(app, params) {
     ? [
       h("h2", { class: "day" }, active.t),
       h("p", { class: "sub" }, `Идёт тренировка, ${plural(flow.setCount(active), "подход", "подхода", "подходов")}`),
+      muscleTags(active.items),
       planRows(active.items),
     ]
     : [
@@ -106,6 +115,7 @@ export function home(app, params) {
       h("div", { class: "sub-row" },
         h("p", { class: "sub" }, program.title),
         button("Другой день", () => chooseDay(app, program, day, (picked) => app.router.replace("home", { day: picked.id })), "small")),
+      muscleTags(day.items),
       planRows(day.items),
     ];
 

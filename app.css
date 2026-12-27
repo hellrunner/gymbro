@@ -39,6 +39,16 @@
   color-scheme: dark;
 }
 
+/* Цвет группы мышц: везде рядом с названием, сам по себе ничего не сообщает. */
+.g-legs { --group: #3b7dd8; }
+.g-glutes { --group: #d6569a; }
+.g-back { --group: #2f9e8f; }
+.g-chest { --group: #d9583b; }
+.g-shoulders { --group: #e39a1e; }
+.g-arms { --group: #8a63d2; }
+.g-core { --group: #8f9c1c; }
+.g-cardio { --group: #7a8270; }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
@@ -188,7 +198,7 @@ h3 { font-size: 17px; }
 .gif figcaption { position: absolute; right: 8px; bottom: 4px; font-size: 11px; color: #5c5f58; }
 .gif.failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center; background: var(--surface); border: 1px dashed var(--steel); }
 @keyframes pulse { to { opacity: 0.55; } }
-.thumb { display: block; width: 52px; height: 52px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #fff; }
+.thumb { display: block; width: 52px; height: 52px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #fff; border-bottom: 4px solid var(--group, transparent); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 
 /* --- тренировка --- */
@@ -219,6 +229,22 @@ h3 { font-size: 17px; }
 .chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 64px; padding: 4px 14px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); white-space: nowrap; font-weight: 600; }
 .today .chip { font-family: var(--display); font-size: 24px; }
 .chip.done { background: var(--done); border-color: var(--done); color: var(--on-done); }
+.chip.gold { gap: 4px; background: #f2c11d; border-color: #f2c11d; color: #171916; }
+.chip.gold .icon { width: 18px; height: 18px; fill: currentColor; }
+.chip.dot::before, .muscles li::before, .balance span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--group); flex-shrink: 0; }
+.chip.dot { gap: 7px; }
+.muscles { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; font-weight: 600; }
+.muscles li, .balance span { display: flex; align-items: center; gap: 7px; }
+.balance { display: grid; gap: 10px; }
+.balance li { display: grid; grid-template-columns: 124px 1fr 28px; align-items: center; gap: 10px; }
+.balance b { font-family: var(--display); font-size: 22px; line-height: 1; text-align: right; }
+.balance progress { appearance: none; border: 0; height: 12px; border-radius: 6px; overflow: hidden; background: var(--line); }
+.balance progress::-webkit-progress-bar { background: var(--line); }
+.balance progress::-webkit-progress-value { background: var(--group); border-radius: 6px; }
+.balance progress::-moz-progress-bar { background: var(--group); border-radius: 6px; }
+.advice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; border-left: 6px solid var(--steel); background: var(--surface); }
+.advice.up, .advice.harder { border-left-color: var(--done); }
+.advice p { font-size: 14px; color: var(--muted); }
 .chip.todo { border: 2px dashed var(--line); background: none; }
 .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
 .tools button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
