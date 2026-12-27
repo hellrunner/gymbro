@@ -147,6 +147,12 @@ h3 { font-size: 17px; }
 #restbar.done .rest-text { color: var(--on-done); }
 #restbar.done .rest-fill { display: none; }
 #restbar.done .button { background: transparent; color: var(--on-done); border-color: currentColor; }
+@media (max-width: 350px) {
+  #restbar { gap: 6px; }
+  #restbar .button { padding-inline: 8px; font-size: 14px; }
+  .rest-text { gap: 6px; font-size: 14px; }
+  .rest-text b { font-size: 30px; }
+}
 
 /* --- сегодня --- */
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
