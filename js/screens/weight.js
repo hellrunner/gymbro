@@ -1,8 +1,9 @@
-// Вес тела: одна запись в день, график и изменение.
+// Вес тела: короткая строка внизу «Активности», график и записи - в шторке.
 
 import { dateOf, dayOf } from "../activity.js";
 import * as tg from "../tg.js";
 import { button, h, iconButton, number, sheet, stepper, toast } from "../ui.js";
+import { curve } from "./activity.js";
 import { lineChart } from "./progress.js";
 
 const SHOWN_DAYS = 120;
@@ -10,6 +11,13 @@ const FIRST = 70; // с чего начинается степпер, пока �
 const RANGE = [20, 400];
 
 const label = (day, options = { day: "numeric", month: "long" }) => dateOf(day).toLocaleDateString("ru-RU", options);
+
+/** Записи за последние месяцы. */
+const recent = (all) => all.filter(([d]) => d > all.at(-1)[0] - SHOWN_DAYS);
+
+const chart = (all) => (all.length > 1 && recent(all).length > 1
+  ? lineChart(recent(all).map(([d, value]) => ({ time: dateOf(d) / 1000, value })), "кг", "Вес тела по дням")
+  : null);
 
 function record(app) {
   const today = dayOf(new Date());
@@ -30,6 +38,7 @@ function record(app) {
       close();
       toast("Вес записан");
     }, "primary big"),
+    chart(app.store.weights()),
     list,
   ], { onClose: () => app.router.refresh() });
 }
@@ -41,16 +50,13 @@ export function weightSection(app) {
     return h("section", { class: "weight" }, h("h2", null, "Вес тела"),
       h("p", { class: "note" }, "Записывай хотя бы раз в неделю, лучше утром. Вес видно только тебе."), add);
   }
-  const [day, kg] = all.at(-1);
-  const from = all.filter(([d]) => d > day - SHOWN_DAYS);
+  const kg = all.at(-1)[1];
+  const from = recent(all);
   const [firstDay, first] = from[0];
   const change = Math.round((kg - first) * 10) / 10;
   const text = change ? `${change > 0 ? "+" : "-"}${number(Math.abs(change))} кг с ${label(firstDay)}` : `Без изменений с ${label(firstDay)}`;
   return h("section", { class: "weight" },
     h("h2", null, "Вес тела"),
-    h("p", { class: "weight-now" }, h("b", null, `${number(kg)} кг`), from.length > 1 ? h("span", null, text) : null),
-    from.length > 1
-      ? lineChart(from.map(([d, value]) => ({ time: dateOf(d) / 1000, value })), "кг", "Вес тела по дням")
-      : h("p", { class: "note" }, "График появится после записи в другой день."),
+    h("p", { class: "weight-now" }, h("b", null, `${number(kg)} кг`), from.length > 1 ? [h("span", null, text), curve(from.map((i) => i[1]))] : null),
     add);
 }

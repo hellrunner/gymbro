@@ -68,7 +68,7 @@ function fullWeeks(workouts) {
   return [...weeks.values()].filter((n) => n >= FULL_WEEK).length;
 }
 
-/** Ряд лучших результатов упражнения по тренировкам: {unit, values} или null. */
+/** Лучшие результаты упражнения по тренировкам: {unit, points: [{time, value}]} или null. */
 function series(workouts, id) {
   const history = historyOf(workouts, id);
   for (const [unit, pick] of [
@@ -76,28 +76,39 @@ function series(workouts, id) {
     ["раз", (sets) => bestReps(sets, false)?.[1]],
     ["сек", (sets) => bestReps(sets, true)?.[1]],
   ]) {
-    const values = history.map((e) => pick(e.sets)).filter(Boolean);
-    if (values.length > 1) return { unit, values };
+    const points = history
+      .map((e) => ({ time: e.workout.e, value: Math.round((pick(e.sets) ?? 0) * 10) / 10 }))
+      .filter((p) => p.value);
+    if (points.length > 1) return { unit, points };
   }
   return null;
 }
 
-/** Самые частые упражнения и как в них вырос результат. */
-export function trends(workouts, limit = 4) {
+const percent = (from, to) => (to / from - 1) * 100;
+
+/** Как вырос результат в упражнениях: сначала с весом, потом по частоте. */
+export function trends(workouts) {
   const counts = new Map();
   for (const w of workouts) for (const id of new Set(w.x.map((g) => g[0]))) counts.set(id, (counts.get(id) ?? 0) + 1);
   return [...counts]
     .filter(([id, n]) => n > 1 && !isAssisted(exercise(id)))
     .sort((a, b) => b[1] - a[1])
     .map(([id]) => ({ id, ...series(workouts, id) }))
-    .filter((t) => t.values)
-    .slice(0, limit)
-    .map((t) => ({ ...t, change: Math.round((t.values.at(-1) / t.values[0] - 1) * 100) }));
+    .filter((t) => t.points)
+    .map((t) => ({ ...t, change: Math.round(percent(t.points[0].value, t.points.at(-1).value)) }))
+    .sort((a, b) => (b.unit === "кг") - (a.unit === "кг"));
+}
+
+/** Средний рост: по упражнениям с весом, а если их нет, то по всем. */
+export function averageGrowth(list) {
+  const weighted = list.filter((t) => t.unit === "кг");
+  const used = weighted.length ? weighted : list;
+  return { count: used.length, change: Math.round(used.reduce((n, t) => n + t.change, 0) / (used.length || 1)) };
 }
 
 function bestGrowth(workouts) {
-  const kg = trends(workouts, Infinity).filter((t) => t.unit === "кг");
-  return Math.max(0, ...kg.map((t) => Math.floor((Math.max(...t.values) / t.values[0] - 1) * 100 + 1e-6)));
+  const kg = trends(workouts).filter((t) => t.unit === "кг");
+  return Math.max(0, ...kg.map((t) => Math.floor(percent(t.points[0].value, Math.max(...t.points.map((p) => p.value))) + 1e-6)));
 }
 
 const BADGES = [

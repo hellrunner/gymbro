@@ -1,11 +1,12 @@
-// Активность: серия, награды, календарь, маленькие графики и достижения.
+// Активность: рост силы, объём, серия с наградами, календарь, достижения и вес тела.
 
 import {
-  achievements, dateOf, dayOf, GAP, nextReward, rewardsAt, streak, trends,
+  achievements, averageGrowth, dateOf, dayOf, GAP, nextReward, rewardsAt, streak, trends,
 } from "../activity.js";
 import * as catalog from "../catalog.js";
 import { setsOf, tonnage, weeklyVolume } from "../records.js";
 import { button, h, icon, iconButton, number, plural, s, segmented, sheet, tons } from "../ui.js";
+import { lineChart } from "./progress.js";
 import { weightSection } from "./weight.js";
 
 const REWARD = { treat: "Сладкое", adult: "18+" };
@@ -69,6 +70,7 @@ function hero(app, state, rules) {
   const today = rewardsAt(state.days.get(dayOf(new Date())) ?? 0, rules);
   const day = until && dateOf(until).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
   return h("section", { class: "streak" },
+    h("h2", null, "Серия"),
     h("p", { class: "streak-count" }, h("b", null, String(count)),
       h("span", null, `${plural(count, "тренировка", "тренировки", "тренировок").split(" ")[1]} подряд`)),
     h("p", { class: "note" }, count
@@ -135,7 +137,7 @@ function bars(values) {
   }));
 }
 
-function curve(values) {
+export function curve(values) {
   const low = Math.min(...values);
   const spread = Math.max(...values) - low;
   const x = (i) => 5 + (i * 110) / (values.length - 1);
@@ -145,28 +147,66 @@ function curve(values) {
     s("circle", { cx: x(values.length - 1), cy: y(values.at(-1)), r: 4 }));
 }
 
-const tile = (title, value, note, graph, onclick) =>
-  h("li", null, h("button", { type: "button", onclick }, h("span", { class: "tile-title" }, title), h("b", null, value), graph, h("small", null, note)));
+// --- сила: главное на вкладке ---
 
-function graphs(app, workouts) {
+const PERIODS = [[30, "Месяц"], [90, "3 месяца"], [0, "Всё время"]];
+const signed = (v) => `${v > 0 ? "+" : ""}${v}%`;
+
+function strength(app, workouts) {
+  const box = h("section", { class: "strength" });
+  let period = 90;
+  let chosen = null;
+  const draw = () => {
+    const since = period ? Date.now() / 1000 - period * 86_400 : 0;
+    const list = trends(workouts.filter((w) => w.s >= since)).slice(0, 8);
+    const now = list.find((t) => t.id === chosen) ?? list[0];
+    const total = averageGrowth(list);
+    const periods = segmented("Период", PERIODS, period, (value) => { period = value; draw(); });
+    if (!now) {
+      box.replaceChildren(h("h2", null, "Сила"), workouts.length ? periods : "",
+        h("p", { class: "note" }, "Здесь будет рост рабочих весов. Для графика нужно сделать одно упражнение хотя бы два раза."));
+      return;
+    }
+    const ex = catalog.exercise(now.id);
+    const kg = now.unit === "кг";
+    box.replaceChildren(
+      h("h2", null, "Сила"),
+      h("p", { class: "strength-total" }, h("b", null, signed(total.change)),
+        h("span", null, `средний рост в ${total.count === 1 ? "1 упражнении" : `${total.count} упражнениях`}`)),
+      periods,
+      h("h3", null, ex.name),
+      lineChart(now.points, now.unit, `${ex.name}: рост по тренировкам`),
+      kg ? h("p", { class: "note" }, "Это расчётный максимум на один раз (1ПМ) по твоим подходам.") : "",
+      h("ul", { class: "lifts" }, list.map((t) => h("li", null, h("button", {
+        type: "button", "aria-pressed": String(t === now),
+        onclick: () => { chosen = t.id; draw(); },
+      },
+      h("span", null, catalog.exercise(t.id).name,
+        h("small", null, `${number(t.points[0].value)} → ${number(t.points.at(-1).value)} ${t.unit}`)),
+      curve(t.points.map((p) => p.value)),
+      h("b", null, signed(t.change)))))),
+      button("Подробнее об упражнении", () => app.router.go("exercise", { id: now.id }), "small"));
+  };
+  draw();
+  return box;
+}
+
+const tile = (title, value, graph, onclick) =>
+  h("li", null, h("button", { type: "button", onclick },
+    h("span", { class: "tile-title" }, title), h("b", null, value), graph, h("small", null, "за эту неделю")));
+
+function volume(app, workouts) {
   const weeks = weeklyVolume(workouts, new Date());
   const lifted = weeks.some((w) => w.tonnage);
   const now = weeks.at(-1);
-  const volume = () => app.router.go("progress", { tab: "volume" });
-  const growth = trends(workouts);
-  const round = (v) => number(Math.round(v));
+  const open = () => app.router.go("progress", { tab: "volume" });
   return [
-    h("h2", null, "Прогрессия"),
-    h("p", { class: "note" }, "Столбики - последние 8 недель, линии - все тренировки."),
+    h("h2", null, "Объём за 8 недель"),
     h("ul", { class: "tiles" },
-      tile("Тренировки", String(now.count), "за эту неделю", bars(weeks.map((w) => w.count)), volume),
       lifted
-        ? tile("Тоннаж", tons(now.tonnage), "за эту неделю", bars(weeks.map((w) => w.tonnage)), volume)
-        : tile("Подходы", String(now.sets), "за эту неделю", bars(weeks.map((w) => w.sets)), volume),
-      growth.map((t) => tile(catalog.exercise(t.id).name, `${t.change > 0 ? "+" : ""}${t.change}%`,
-        `${t.unit === "кг" ? "1ПМ: " : ""}${round(t.values[0])} → ${round(t.values.at(-1))} ${t.unit}`,
-        curve(t.values), () => app.router.go("exercise", { id: t.id })))),
-    growth.length ? null : h("p", { class: "note" }, "Рост по упражнениям появится, когда сделаешь одно и то же упражнение дважды."),
+        ? tile("Тоннаж", tons(now.tonnage), bars(weeks.map((w) => w.tonnage)), open)
+        : tile("Подходы", String(now.sets), bars(weeks.map((w) => w.sets)), open),
+      tile("Тренировки", String(now.count), bars(weeks.map((w) => w.count)), open)),
   ];
 }
 
@@ -192,10 +232,11 @@ export function activity(app) {
   const state = streak(workouts, new Date());
   const el = h("div", { class: "screen" },
     h("header", { class: "top" }, h("h1", null, "Активность")),
+    strength(app, workouts),
+    volume(app, workouts),
     hero(app, state, rules),
     calendar(app, workouts, state, rules),
-    weightSection(app),
-    graphs(app, workouts),
-    badges(workouts));
+    badges(workouts),
+    weightSection(app));
   return { el, nav: "activity" };
 }

@@ -310,7 +310,7 @@ th:first-child, td:first-child { text-align: left; }
 /* --- активность --- */
 .streak { display: flex; flex-direction: column; gap: 10px; }
 .streak-count { display: flex; align-items: baseline; gap: 10px; font-weight: 600; }
-.streak-count b { font-family: var(--display); font-size: 88px; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.streak-count b { font-family: var(--display); font-size: 60px; line-height: 0.85; font-variant-numeric: tabular-nums; }
 .marks { display: flex; justify-content: center; gap: 1px; }
 .icon text { font: 800 9.5px var(--body); text-anchor: middle; fill: currentColor; stroke: none; }
 .track { display: flex; gap: 4px; align-items: flex-end; }
@@ -338,9 +338,21 @@ th:first-child, td:first-child { text-align: left; }
 .month .today button { border-color: var(--text); }
 .month .icon { width: 17px; height: 17px; }
 .weight { display: flex; flex-direction: column; gap: 10px; }
-.weight-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
-.weight-now b { font-family: var(--display); font-size: 44px; line-height: 1; color: var(--text); }
-.weight .figure { margin-top: 0; }
+.weight-now { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+.weight-now b { font-family: var(--display); font-size: 28px; line-height: 1; color: var(--text); }
+.weight-now .spark { width: 72px; margin-left: auto; }
+.strength { display: flex; flex-direction: column; gap: 10px; }
+.strength h2 { margin-top: 0; }
+.strength .figure { margin-top: 0; }
+.strength-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; font-weight: 600; }
+.strength-total b { font-family: var(--display); font-size: 88px; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.lifts li { border-bottom: 1px solid var(--line); }
+.lifts button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; text-align: left; line-height: 1.25; }
+.lifts button > span { flex: 1; min-width: 0; }
+.lifts small { display: block; font-size: 13px; color: var(--muted); }
+.lifts .spark { width: 72px; flex-shrink: 0; }
+.lifts b { min-width: 52px; text-align: right; font-family: var(--display); font-size: 26px; }
+.lifts button[aria-pressed="true"] { font-weight: 700; color: var(--accent-text); }
 .weights li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
 .weights span { flex: 1; color: var(--muted); }
 .weights b { font-family: var(--display); font-size: 22px; }
