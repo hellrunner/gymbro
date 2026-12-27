@@ -6,6 +6,7 @@ import { createStore } from "./js/store.js";
 import * as tg from "./js/tg.js";
 import { beep, createTimer, unlockSound } from "./js/timer.js";
 import { button, clock, closeAllSheets, closeSheet, h, icon, sheetOpen } from "./js/ui.js";
+import { activity } from "./js/screens/activity.js";
 import { analyze, camera, live, result } from "./js/screens/camera.js";
 import { exerciseScreen } from "./js/screens/exercise.js";
 import { exercises } from "./js/screens/exercises.js";
@@ -15,11 +16,11 @@ import { settings } from "./js/screens/settings.js";
 import { summary, workout } from "./js/screens/workout.js";
 
 const screens = {
-  home, workout, summary, exercises, exercise: exerciseScreen, progress, session,
+  home, workout, summary, exercises, exercise: exerciseScreen, activity, progress, session,
   settings, camera, live, analyze, result,
 };
 const TABS = [["home", "Сегодня", "today"], ["exercises", "Упражнения", "list"],
-  ["camera", "Камера", "camera"], ["progress", "Прогресс", "chart"]];
+  ["camera", "Камера", "camera"], ["activity", "Активность", "pulse"], ["progress", "Прогресс", "chart"]];
 
 const $ = (id) => document.getElementById(id);
 const prefix = `gym:${tg.userId()}:`;

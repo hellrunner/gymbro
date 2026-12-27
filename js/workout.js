@@ -2,6 +2,7 @@
 // {id, p, d, t, s, pos, items: [{ex, planned, sets, reps, rest, note, done: [[вес, повторы, timed, когда]]}]}
 
 import * as catalog from "./catalog.js";
+import { gains } from "./activity.js";
 import { historyOf, newRecord, tonnage } from "./records.js";
 
 const IDLE_LIMIT = 3600;
@@ -160,6 +161,9 @@ export function finish(store) {
     return record ? [{ exId, ...record }] : [];
   });
 
+  const { treat, adult } = store.profile();
+  const gained = gains(history, workout, { treat, adult });
+
   store.saveWorkout(workout);
   store.setActive(null);
   return {
@@ -168,5 +172,6 @@ export function finish(store) {
     sets: times.length,
     tonnage: tonnage(workout),
     records,
+    ...gained,
   };
 }

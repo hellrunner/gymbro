@@ -257,6 +257,7 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       const saved = read("profile");
       return {
         v: 1, audience: "male", programId: null, restTimer: true, bar: 20, onboarded: false,
+        treat: 3, adult: 6, // награды: раз в сколько тренировок серии, 0 - выключено
         updated: 0, ...saved,
       };
     },

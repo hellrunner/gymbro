@@ -124,9 +124,11 @@ h3 { font-size: 17px; }
 }
 
 /* --- нижняя панель и таймер --- */
-#nav { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: var(--bottom); }
+#nav { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: var(--bottom); }
 #nav button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px; padding: 7px 0 5px; font-size: 12px; color: var(--muted); }
 #nav button[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 3px 0 var(--accent); }
+
+@media (max-width: 350px) { #nav button { font-size: 10px; } }
 
 #restbar {
   position: relative;
@@ -304,6 +306,51 @@ th:first-child, td:first-child { text-align: left; }
 .switch { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 600; }
 .switch input { width: 28px; height: 28px; accent-color: var(--accent); }
 .screen > .button + .button { margin-top: -4px; }
+
+/* --- активность --- */
+.streak { display: flex; flex-direction: column; gap: 10px; }
+.streak-count { display: flex; align-items: baseline; gap: 10px; font-weight: 600; }
+.streak-count b { font-family: var(--display); font-size: 88px; line-height: 0.85; font-variant-numeric: tabular-nums; }
+.marks { display: flex; justify-content: center; gap: 1px; }
+.icon text { font: 800 9.5px var(--body); text-anchor: middle; fill: currentColor; stroke: none; }
+.track { display: flex; gap: 4px; align-items: flex-end; }
+.track li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.track i { width: 100%; max-width: 22px; height: 36px; border-radius: 4px; border: 2px solid var(--line); }
+.track .done i { background: var(--accent); border-color: var(--accent); }
+.track .marks { flex-direction: column; }
+.track .icon { width: 22px; height: 22px; }
+.reward-today { padding: 12px 14px; border-radius: 12px; background: var(--done); color: var(--on-done); }
+.reward-today h2 { margin: 0 0 6px; }
+.rewards { display: flex; flex-wrap: wrap; gap: 6px 18px; font-weight: 600; }
+.rewards li { display: flex; align-items: center; gap: 8px; }
+.rewards .icon { width: 32px; height: 32px; }
+.reward-options { display: flex; flex-direction: column; gap: 10px; }
+.calendar header { display: flex; align-items: center; justify-content: space-between; }
+.calendar header h2 { margin: 0; }
+.calendar button:disabled { opacity: 0.25; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.month li { display: flex; flex-direction: column; align-items: center; min-width: 0; height: 46px; padding-top: 4px; border-radius: 8px; border: 2px solid transparent; font-size: 14px; line-height: 1.2; color: var(--muted); }
+.month .weekday { height: 24px; font-size: 13px; }
+.month .done { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.month .today { border-color: var(--text); }
+.month .icon { width: 17px; height: 17px; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tiles li { display: flex; }
+.tiles button { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 12px; background: var(--surface); text-align: left; }
+.tile-title { font-size: 14px; line-height: 1.25; font-weight: 600; margin-bottom: auto; }
+.tiles b { font-family: var(--display); font-size: 32px; line-height: 1; }
+.tiles small { font-size: 13px; color: var(--muted); }
+.spark { display: block; width: 100%; height: auto; }
+.spark rect { fill: var(--steel); }
+.spark .now, .spark circle { fill: var(--accent); }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.badges li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.badges li > div { flex: 1; min-width: 0; }
+.badges progress { display: block; height: 10px; margin: 4px 0; }
+.badge { width: 52px; height: 52px; flex-shrink: 0; }
+.badge .p0 { fill: none; stroke: var(--steel); stroke-width: 2; stroke-dasharray: 4 4; stroke-opacity: 1; }
+.badge .ring { fill: none; stroke: var(--text); stroke-opacity: 0.25; stroke-width: 1.5; }
+.badge .hole { fill: var(--bg); stroke: var(--steel); }
 
 /* --- камера --- */
 .chosen { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 72px; padding: 10px 12px; border-radius: 12px; background: var(--surface); }

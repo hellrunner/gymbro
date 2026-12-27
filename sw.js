@@ -1,7 +1,7 @@
 // Офлайн. VERSION, SHELL и FORM_VERSION проставляет scripts/build_web.py.
-const VERSION = "ab167537d204";
+const VERSION = "d5d378a1b7be";
 const FORM_VERSION = "a195c909ccfc";
-const SHELL = ["app.css", "app.js", "data/exercises.json", "data/programs.json", "index.html", "js/catalog.js", "js/form/coach.js", "js/form/counter.js", "js/form/draw.js", "js/form/keyframes.js", "js/form/live.js", "js/form/media.js", "js/form/metrics.js", "js/form/pose.js", "js/form/profiles.js", "js/form/report.js", "js/plates.js", "js/records.js", "js/router.js", "js/screens/camera.js", "js/screens/exercise.js", "js/screens/exercises.js", "js/screens/home.js", "js/screens/progress.js", "js/screens/settings.js", "js/screens/workout.js", "js/store.js", "js/tg.js", "js/timer.js", "js/ui.js", "js/workout.js", "vendor/fonts/fonts.css", "vendor/fonts/golos-cyrillic.woff2", "vendor/fonts/golos-latin.woff2", "vendor/fonts/sofia-cyrillic.woff2", "vendor/fonts/sofia-latin.woff2"];
+const SHELL = ["app.css", "app.js", "data/exercises.json", "data/programs.json", "index.html", "js/activity.js", "js/catalog.js", "js/form/coach.js", "js/form/counter.js", "js/form/draw.js", "js/form/keyframes.js", "js/form/live.js", "js/form/media.js", "js/form/metrics.js", "js/form/pose.js", "js/form/profiles.js", "js/form/report.js", "js/plates.js", "js/records.js", "js/router.js", "js/screens/activity.js", "js/screens/camera.js", "js/screens/exercise.js", "js/screens/exercises.js", "js/screens/home.js", "js/screens/progress.js", "js/screens/settings.js", "js/screens/workout.js", "js/store.js", "js/tg.js", "js/timer.js", "js/ui.js", "js/workout.js", "vendor/fonts/fonts.css", "vendor/fonts/golos-cyrillic.woff2", "vendor/fonts/golos-latin.woff2", "vendor/fonts/sofia-cyrillic.woff2", "vendor/fonts/sofia-latin.woff2"];
 
 const SHELL_CACHE = `shell-${VERSION}`;
 const FORM_CACHE = `form-${FORM_VERSION}`;

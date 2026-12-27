@@ -1,6 +1,7 @@
 // Экран тренировки и итог после неё.
 
 import * as catalog from "../catalog.js";
+import { badge, rewardList } from "./activity.js";
 import { drawPlates, plateText } from "../plates.js";
 import * as tg from "../tg.js";
 import { beep } from "../timer.js";
@@ -366,7 +367,15 @@ export function summary(app, { summary: data }) {
     h("div", { class: "stats" },
       stat(String(data.minutes), word(data.minutes, "минута", "минуты", "минут")),
       stat(String(data.sets), word(data.sets, "подход", "подхода", "подходов")),
-      data.tonnage ? stat(tons(data.tonnage), "тоннаж") : null),
+      data.tonnage ? stat(tons(data.tonnage), "тоннаж") : null,
+      data.count > 1 ? stat(String(data.count), "подряд") : null),
+    data.rewards?.length
+      ? h("section", { class: "reward-today" }, h("h2", null, "Сегодня заслужили"), rewardList(data.rewards)) : null,
+    data.badges?.length
+      ? [h("h2", null, "Новые достижения"),
+        h("ul", { class: "badges" }, data.badges.map((b) =>
+          h("li", null, badge(b.level), h("div", null, h("h3", null, b.title), h("p", { class: "note" }, `Уровень ${b.level} из 5`)))))]
+      : null,
     data.records.length
       ? [h("h2", null, "Новые рекорды"),
         h("ul", { class: "records" }, data.records.map((r) =>
