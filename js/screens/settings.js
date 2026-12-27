@@ -3,6 +3,7 @@
 import * as catalog from "../catalog.js";
 import * as tg from "../tg.js";
 import { button, confirmSheet, h, number, plural, segmented, sheet, toast } from "../ui.js";
+import { rewardSheet } from "./activity.js";
 import { programList } from "./home.js";
 
 export function toCsv(data) {
@@ -76,7 +77,7 @@ export function settings(app) {
   app.onLeave(() => document.removeEventListener("syncchange", onSync));
 
   const wipe = async () => {
-    if (!(await confirmSheet("Удалить всё?", "Пропадут все тренировки, избранное и настройки, в том числе в Telegram. Вернуть не получится.", "Удалить всё"))) return;
+    if (!(await confirmSheet("Удалить всё?", "Пропадут все тренировки, вес, избранное и настройки, в том числе в Telegram. Вернуть не получится.", "Удалить всё"))) return;
     store.wipe();
     app.timer.stop();
     app.drafts.clear();
@@ -101,6 +102,13 @@ export function settings(app) {
         store.setProfile({ restTimer: e.target.checked });
         if (!e.target.checked) app.timer.stop();
       } })),
+    h("h2", null, "Оформление"),
+    segmented("Тема", [["auto", "Авто"], ["light", "Светлая"], ["dark", "Тёмная"]], profile.theme, (theme) => {
+      save({ theme });
+      app.applyTheme();
+    }),
+    h("p", { class: "note" }, "Авто - как в Telegram."),
+    button("Настроить награды", () => rewardSheet(app)),
     h("h2", null, "Данные"),
     sync,
     button("Выгрузить JSON", () => hand(JSON.stringify(store.exportData()), "GymBro: данные")),

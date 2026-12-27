@@ -328,12 +328,22 @@ th:first-child, td:first-child { text-align: left; }
 .calendar header { display: flex; align-items: center; justify-content: space-between; }
 .calendar header h2 { margin: 0; }
 .calendar button:disabled { opacity: 0.25; }
-.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.month li { display: flex; flex-direction: column; align-items: center; min-width: 0; height: 46px; padding-top: 4px; border-radius: 8px; border: 2px solid transparent; font-size: 14px; line-height: 1.2; color: var(--muted); }
-.month .weekday { height: 24px; font-size: 13px; }
-.month .done { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-.month .today { border-color: var(--text); }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0 -10px 8px; }
+.month li, .month button { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.month li { height: 48px; padding-top: 7px; border-radius: 10px; font-size: 14px; line-height: 1.2; color: var(--muted); }
+.month button { width: 100%; height: 48px; padding-top: 7px; border-radius: 10px; border: 1.5px solid var(--bg); background: var(--accent); }
+.month .weekday { height: 26px; padding-top: 0; font-size: 13px; }
+.month .done { padding-top: 0; color: var(--on-accent); font-weight: 700; }
+.month .today { box-shadow: inset 0 0 0 2px var(--text); }
+.month .today button { border-color: var(--text); }
 .month .icon { width: 17px; height: 17px; }
+.weight { display: flex; flex-direction: column; gap: 10px; }
+.weight-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+.weight-now b { font-family: var(--display); font-size: 44px; line-height: 1; color: var(--text); }
+.weight .figure { margin-top: 0; }
+.weights li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.weights span { flex: 1; color: var(--muted); }
+.weights b { font-family: var(--display); font-size: 22px; }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tiles li { display: flex; }
 .tiles button { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 12px; background: var(--surface); text-align: left; }

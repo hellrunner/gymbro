@@ -4,8 +4,9 @@ import {
   achievements, dateOf, dayOf, GAP, nextReward, rewardsAt, streak, trends,
 } from "../activity.js";
 import * as catalog from "../catalog.js";
-import { weeklyVolume } from "../records.js";
+import { setsOf, tonnage, weeklyVolume } from "../records.js";
 import { button, h, icon, iconButton, number, plural, s, segmented, sheet, tons } from "../ui.js";
+import { weightSection } from "./weight.js";
 
 const REWARD = { treat: "Сладкое", adult: "18+" };
 const PLATES = ["p0", "p5", "p10", "p15", "p20", "p25"];
@@ -30,7 +31,7 @@ const every = (app) => {
   return { treat, adult };
 };
 
-function rewardSheet(app) {
+export function rewardSheet(app) {
   const box = h("div", { class: "reward-options" });
   const row = (key, title, steps) => [
     h("h3", null, title),
@@ -79,7 +80,15 @@ function hero(app, state, rules) {
     button("Настроить награды", () => rewardSheet(app), "small"));
 }
 
-function calendar(state, rules) {
+function monthTotals(workouts) {
+  if (!workouts.length) return "В этом месяце тренировок нет.";
+  const lifted = workouts.reduce((n, w) => n + tonnage(w), 0);
+  const sets = workouts.reduce((n, w) => n + setsOf(w).length, 0);
+  return ["За месяц: " + plural(workouts.length, "тренировка", "тренировки", "тренировок"),
+    plural(sets, "подход", "подхода", "подходов"), lifted && tons(lifted)].filter(Boolean).join(", ");
+}
+
+function calendar(app, workouts, state, rules) {
   const box = h("section", { class: "calendar" });
   const now = new Date();
   const draw = (shift) => {
@@ -91,10 +100,14 @@ function calendar(state, rules) {
       const day = dayOf(first) + i;
       const n = state.days.get(day);
       const kinds = rewardsAt(n ?? 0, rules);
-      return h("li", {
-        class: `${n ? "done" : ""} ${day === dayOf(now) ? "today" : ""}`,
-        "aria-label": [i + 1, n && "тренировка", ...kinds.map((k) => REWARD[k])].filter(Boolean).join(", "),
-      }, h("span", null, String(i + 1)), h("span", { class: "marks" }, kinds.map(rewardIcon)));
+      const cell = [h("span", null, String(i + 1)), h("span", { class: "marks" }, kinds.map(rewardIcon))];
+      const today = day === dayOf(now) ? "today" : "";
+      if (!n) return h("li", { class: today }, cell);
+      const done = workouts.findLast((w) => dayOf(new Date(w.s * 1000)) === day);
+      return h("li", { class: `done ${today}` }, h("button", {
+        type: "button", onclick: () => app.router.go("session", { id: done.id }),
+        "aria-label": [i + 1, "тренировка", ...kinds.map((k) => REWARD[k])].join(", "),
+      }, cell));
     });
     const forward = iconButton("next", "Следующий месяц", () => draw(shift + 1));
     forward.disabled = shift >= 0;
@@ -102,7 +115,11 @@ function calendar(state, rules) {
       h("header", null, iconButton("back", "Предыдущий месяц", () => draw(shift - 1)), h("h2", { "aria-live": "polite" }, title), forward),
       h("ol", { class: "month" },
         ["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((d) => h("li", { class: "weekday", "aria-hidden": "true" }, d)),
-        blanks, days));
+        blanks, days),
+      h("p", { class: "note" }, monthTotals(workouts.filter((w) => {
+        const at = new Date(w.s * 1000);
+        return at.getFullYear() === first.getFullYear() && at.getMonth() === first.getMonth();
+      }))));
   };
   draw(0);
   return box;
@@ -176,7 +193,8 @@ export function activity(app) {
   const el = h("div", { class: "screen" },
     h("header", { class: "top" }, h("h1", null, "Активность")),
     hero(app, state, rules),
-    calendar(state, rules),
+    calendar(app, workouts, state, rules),
+    weightSection(app),
     graphs(app, workouts),
     badges(workouts));
   return { el, nav: "activity" };

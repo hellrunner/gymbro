@@ -6,50 +6,14 @@ import { drawPlates, plateText } from "../plates.js";
 import * as tg from "../tg.js";
 import { beep } from "../timer.js";
 import {
-  button, clock, confirmSheet, date, gif, h, holdButton, iconButton, icon, number, plural, setLabel,
-  sheet, thumb, toast, tons,
+  button, clock, confirmSheet, date, gif, h, iconButton, icon, number, plural, setLabel,
+  sheet, stepper, thumb, toast, tons,
 } from "../ui.js";
 import * as flow from "../workout.js";
 
 const WEIGHT_STEP = 2.5;
 
 // --- степперы ---
-
-/** Число с кнопками минус и плюс; по нажатию на число открывается клавиатура. */
-export function stepper({ label, unit, value, step, min = 0, max, empty = "0", decimals, onChange }) {
-  let current = value ?? 0;
-  const shown = h("b");
-  const caption = h("span", null, unit);
-  const paint = () => { shown.textContent = current ? number(current) : empty; };
-  const set = (next) => {
-    current = Math.min(max, Math.max(min, Math.round(next * 100) / 100));
-    paint();
-    onChange(current);
-  };
-  const type = () => {
-    const input = h("input", {
-      type: "text", inputmode: decimals ? "decimal" : "numeric", class: "number-input",
-      "aria-label": label, value: current ? number(current) : "", autocomplete: "off",
-    });
-    sheet(label, (close) => [
-      h("form", {
-        onsubmit: (event) => {
-          event.preventDefault();
-          const typed = Number(input.value.trim().replace(",", ".") || 0);
-          if (Number.isFinite(typed) && typed >= 0) set(decimals ? typed : Math.round(typed));
-          close();
-        },
-      }, input, h("button", { type: "submit", class: "button primary big" }, "Готово")),
-    ]);
-    input.focus();
-    input.select();
-  };
-  paint();
-  return h("div", { class: "stepper" },
-    holdButton("minus", `${label}: меньше`, (times) => set(current - step * times)),
-    h("button", { type: "button", class: "value", "aria-label": `${label}: ввести число`, onclick: type }, shown, caption),
-    holdButton("plus", `${label}: больше`, (times) => set(current + step * times)));
-}
 
 /** Поля одного подхода: вес, повторы или секунды и блины для штанги. */
 function setFields(ex, timed, draft, bar) {

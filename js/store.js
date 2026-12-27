@@ -8,7 +8,7 @@ export const LIMIT = 4096;
 const WIPE = "wipe";
 const DIRTY = "~dirty";
 const CHUNK = /^(.+)__(\d+)$/;
-const DATA_KEY = /^(profile|active|fav|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
+const DATA_KEY = /^(profile|active|fav|weight|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
 const BATCH = 50;
 const MAX_DELAY = 60_000;
 
@@ -32,6 +32,10 @@ function valid(key, value) {
   if (key.startsWith("w_")) return value.del === 1 || isWorkout(value);
   if (key === "active") return value.w === null || Array.isArray(value.w?.items);
   if (key === "fav") return Array.isArray(value.ids);
+  if (key === "weight") {
+    return Array.isArray(value.items) &&
+      value.items.every((i) => Array.isArray(i) && Number.isInteger(i[0]) && typeof i[1] === "number");
+  }
   if (key.startsWith("f_")) return Array.isArray(value.items);
   return true;
 }
@@ -257,7 +261,7 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       const saved = read("profile");
       return {
         v: 1, audience: "male", programId: null, restTimer: true, bar: 20, onboarded: false,
-        treat: 3, adult: 6, // награды: раз в сколько тренировок серии, 0 - выключено
+        theme: "auto", treat: 3, adult: 6, // награды: раз в сколько тренировок серии, 0 - выключено
         updated: 0, ...saved,
       };
     },
@@ -301,6 +305,17 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       return on;
     },
 
+    /** Вес тела: [[номер дня, кг]], старые первыми. */
+    weights() {
+      return read("weight")?.items ?? [];
+    },
+    /** Одна запись в день; null удаляет её. */
+    setWeight(day, kg) {
+      const items = this.weights().filter(([d]) => d !== day);
+      if (kg !== null) items.push([day, kg]);
+      write("weight", { v: 1, items: items.sort((a, b) => a[0] - b[0]) });
+    },
+
     forms(exId) {
       return read(`f_${exId}`)?.items ?? [];
     },
@@ -319,7 +334,7 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       const { updated: _, ...profile } = this.profile();
       return {
         app: "gymbro", v: 1, exported: new Date(now()).toISOString(),
-        profile, fav: this.favorites(), workouts: this.workouts(), forms,
+        profile, fav: this.favorites(), weight: this.weights(), workouts: this.workouts(), forms,
       };
     },
 
@@ -336,6 +351,10 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       }
       if (Array.isArray(data.fav)) {
         write("fav", { v: 1, ids: [...new Set([...this.favorites(), ...data.fav])] });
+      }
+      if (valid("weight", { items: data.weight }) && data.weight.length) {
+        const days = new Map([...this.weights(), ...data.weight.map(([day, kg]) => [day, kg])]);
+        write("weight", { v: 1, items: [...days].sort((a, b) => a[0] - b[0]) });
       }
       for (const [exId, items] of Object.entries(data.forms ?? {})) {
         if (DATA_KEY.test(`f_${exId}`) && Array.isArray(items)) write(`f_${exId}`, { v: 1, items });

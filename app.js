@@ -38,6 +38,7 @@ let router = null;
 
 const app = {
   store,
+  applyTheme,
   drafts: new Map(), // набранные, но не записанные значения степперов
   prefill: null, // повторы с камеры: {ex, reps}
   result: null, // последний разбор техники
@@ -89,7 +90,8 @@ function drawRest(view) {
 }
 
 function applyTheme() {
-  document.documentElement.dataset.theme = tg.colorScheme();
+  const { theme } = store.profile();
+  document.documentElement.dataset.theme = theme === "auto" ? tg.colorScheme() : theme;
   tg.paint(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
 }
 
@@ -181,6 +183,7 @@ async function main() {
 
   store.onChange((reason) => {
     // Из облака приехали свежие данные: перерисуем, если это никому не помешает.
+    if (reason === "merge") applyTheme();
     if (reason === "merge" && !sheetOpen() && !["live", "analyze", "result", "summary"].includes(router.current().name)) {
       router.refresh();
     }

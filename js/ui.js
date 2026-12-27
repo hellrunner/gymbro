@@ -199,6 +199,42 @@ export function confirmSheet(title, text, yes) {
   });
 }
 
+/** Число с кнопками минус и плюс; по нажатию на число открывается клавиатура. */
+export function stepper({ label, unit, value, step, min = 0, max, empty = "0", decimals, onChange }) {
+  let current = value ?? 0;
+  const shown = h("b");
+  const caption = h("span", null, unit);
+  const paint = () => { shown.textContent = current ? number(current) : empty; };
+  const set = (next) => {
+    current = Math.min(max, Math.max(min, Math.round(next * 100) / 100));
+    paint();
+    onChange(current);
+  };
+  const type = () => {
+    const input = h("input", {
+      type: "text", inputmode: decimals ? "decimal" : "numeric", class: "number-input",
+      "aria-label": label, value: current ? number(current) : "", autocomplete: "off",
+    });
+    sheet(label, (close) => [
+      h("form", {
+        onsubmit: (event) => {
+          event.preventDefault();
+          const typed = Number(input.value.trim().replace(",", ".") || 0);
+          if (Number.isFinite(typed) && typed >= 0) set(decimals ? typed : Math.round(typed));
+          close();
+        },
+      }, input, h("button", { type: "submit", class: "button primary big" }, "Готово")),
+    ]);
+    input.focus();
+    input.select();
+  };
+  paint();
+  return h("div", { class: "stepper" },
+    holdButton("minus", `${label}: меньше`, (times) => set(current - step * times)),
+    h("button", { type: "button", class: "value", "aria-label": `${label}: ввести число`, onclick: type }, shown, caption),
+    holdButton("plus", `${label}: больше`, (times) => set(current + step * times)));
+}
+
 let toastTimer = null;
 
 export function toast(message, { action, onAction, ms = 4500 } = {}) {
