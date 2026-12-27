@@ -1,0 +1,121 @@
+// «Сегодня»: знакомство, следующий день по очереди, незаконченная тренировка.
+
+import * as catalog from "../catalog.js";
+import { setsOf, weekStart } from "../records.js";
+import * as tg from "../tg.js";
+import { button, date, h, iconButton, plural, segmented, sheet, thumb } from "../ui.js";
+import * as flow from "../workout.js";
+
+/** Выбор программы: и при знакомстве, и из настроек. */
+export function programList(audience, activeId, onPick) {
+  return h("ul", { class: "programs" }, catalog.programsFor(audience).map((p) =>
+    h("li", null, h("button", { type: "button", "aria-pressed": String(p.id === activeId), onclick: () => onPick(p) },
+      h("b", null, p.title), h("span", null, p.description)))));
+}
+
+function onboarding(app) {
+  const { audience } = app.store.profile();
+  const pick = (program) => {
+    app.store.setProfile({ audience: program.audience, programId: program.id, onboarded: true });
+    tg.haptic("success");
+    app.router.reset("home");
+  };
+  const choose = (value) => {
+    app.store.setProfile({ audience: value });
+    app.router.refresh();
+  };
+  return h("div", { class: "screen" },
+    h("header", { class: "top" }, h("h1", null, "Какую программу берём?")),
+    segmented("Чья программа", Object.entries(catalog.AUDIENCES), audience, choose),
+    programList(audience, null, pick),
+    h("p", { class: "note" }, "Программу можно поменять в настройках."));
+}
+
+function weekStrip(workouts) {
+  const monday = weekStart(new Date());
+  const today = new Date().toDateString();
+  const days = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((name, i) => {
+    const day = new Date(monday);
+    day.setDate(day.getDate() + i);
+    const done = workouts.some((w) => new Date(w.s * 1000).toDateString() === day.toDateString());
+    return h("li", {
+      class: `${done ? "done" : ""} ${day.toDateString() === today ? "today" : ""}`,
+      "aria-label": `${name}: ${done ? "была тренировка" : "без тренировки"}`,
+    }, h("i"), h("span", null, name));
+  });
+  return h("ol", { class: "week", "aria-label": "Тренировки на этой неделе" }, days);
+}
+
+function planRows(items) {
+  return h("ol", { class: "plan" }, items.map((item) => {
+    const ex = catalog.exercise(item.ex ?? item.exercise_id);
+    const done = item.done?.length;
+    return h("li", null,
+      thumb(ex),
+      h("span", { class: "plan-name" }, ex.name),
+      h("span", { class: "plan-sets" }, done === undefined ? `${item.sets} × ${item.reps}` : `${done} из ${item.sets}`));
+  }));
+}
+
+function chooseDay(app, program, current, onPick) {
+  sheet("Что сегодня делаем?", (close) => [
+    h("ul", { class: "choices" }, program.days.map((day) =>
+      h("li", null, h("button", {
+        type: "button", "aria-pressed": String(day.id === current.id),
+        onclick: () => { close(); onPick(day); },
+      }, day.title)))),
+    button("Другая программа", () => { close(); app.router.go("settings"); }),
+  ]);
+}
+
+function lastWorkout(app, workouts) {
+  const last = workouts.at(-1);
+  if (!last) return h("p", { class: "note" }, "Тренировок пока нет. Первая задаст веса на следующие.");
+  return h("button", { type: "button", class: "last", onclick: () => app.router.go("session", { id: last.id }) },
+    h("span", null, `Прошлая: ${date(last.e, { weekday: "short", day: "numeric", month: "long" })}`),
+    h("b", null, last.t),
+    h("span", null, plural(setsOf(last).length, "подход", "подхода", "подходов")));
+}
+
+export function home(app, params) {
+  if (app.waiting) return { el: h("p", { class: "boot" }, "Синхронизирую"), nav: null };
+  const profile = app.store.profile();
+  const program = catalog.program(profile.programId);
+  if (!profile.onboarded || !program) return { el: onboarding(app), nav: null };
+
+  const workouts = app.store.workouts();
+  const active = app.store.active();
+  const day = program.days.find((d) => d.id === params.day) ?? flow.nextDay(program, workouts);
+  const start = () => {
+    flow.start(app.store, program, day);
+    tg.haptic("tap");
+    app.router.go("workout");
+  };
+
+  const body = active
+    ? [
+      h("h2", { class: "day" }, active.t),
+      h("p", { class: "sub" }, `Идёт тренировка, ${plural(flow.setCount(active), "подход", "подхода", "подходов")}`),
+      planRows(active.items),
+    ]
+    : [
+      h("h2", { class: "day" }, day.title),
+      h("div", { class: "sub-row" },
+        h("p", { class: "sub" }, program.title),
+        button("Другой день", () => chooseDay(app, program, day, (picked) => app.router.replace("home", { day: picked.id })), "small")),
+      planRows(day.items),
+    ];
+
+  const el = h("div", { class: "screen" },
+    h("header", { class: "top" },
+      h("h1", null, "Сегодня"),
+      iconButton("gear", "Настройки", () => app.router.go("settings"))),
+    weekStrip(workouts),
+    body,
+    lastWorkout(app, workouts),
+    h("div", { class: "dock" },
+      active
+        ? button("Продолжить тренировку", () => app.router.go("workout"), "primary big")
+        : button("Начать", start, "primary big")));
+  return { el, nav: "home" };
+}

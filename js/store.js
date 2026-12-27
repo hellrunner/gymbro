@@ -1,0 +1,355 @@
+// Данные: сначала localStorage (мгновенно), затем CloudStorage в очереди с повторами.
+//
+// Каждое значение - JSON с полем updated: при слиянии побеждает более свежее.
+// Удалённая тренировка остаётся меткой {del: 1}, чтобы другое устройство её не воскресило.
+// Ключ wipe помнит время полного удаления: всё, что старше, выбрасывается.
+
+export const LIMIT = 4096;
+const WIPE = "wipe";
+const DIRTY = "~dirty";
+const CHUNK = /^(.+)__(\d+)$/;
+const DATA_KEY = /^(profile|active|fav|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
+const BATCH = 50;
+const MAX_DELAY = 60_000;
+
+const parse = (text) => {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" && typeof value.updated === "number" ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const isWorkout = (v) =>
+  v && typeof v.s === "number" && typeof v.e === "number" && Array.isArray(v.x) &&
+  v.x.every((g) => Array.isArray(g) && typeof g[0] === "string" && Array.isArray(g[1]) &&
+    g[1].every((s) => Array.isArray(s) && typeof s[1] === "number"));
+
+/** Значение целое и нужной формы. Битое пропускаем, а не падаем на нём. */
+function valid(key, value) {
+  if (!value) return false;
+  if (key.startsWith("w_")) return value.del === 1 || isWorkout(value);
+  if (key === "active") return value.w === null || Array.isArray(value.w?.items);
+  if (key === "fav") return Array.isArray(value.ids);
+  if (key.startsWith("f_")) return Array.isArray(value.items);
+  return true;
+}
+
+/** Режет строку на части под лимит CloudStorage. */
+export function split(key, text) {
+  if (text.length <= LIMIT) return [[key, text]];
+  const parts = [];
+  for (let i = 0; i < text.length; i += LIMIT) parts.push(text.slice(i, i + LIMIT));
+  const head = JSON.stringify({ chunks: parts.length, length: text.length });
+  return [...parts.map((part, i) => [`${key}__${i}`, part]), [key, head]];
+}
+
+export function join(key, raw) {
+  const text = raw[key];
+  if (!text?.startsWith('{"chunks":')) return text;
+  try {
+    const head = JSON.parse(text);
+    let full = "";
+    for (let i = 0; i < head.chunks; i += 1) full += raw[`${key}__${i}`] ?? "";
+    return full.length === head.length ? full : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorage(storage) {
+  const memory = new Map();
+  return {
+    get: (k) => {
+      if (memory.has(k)) return memory.get(k);
+      try { return storage.getItem(k); } catch { return null; }
+    },
+    set: (k, v) => {
+      try { storage.setItem(k, v); memory.delete(k); } catch { memory.set(k, v); }
+    },
+    remove: (k) => {
+      memory.delete(k);
+      try { storage.removeItem(k); } catch { /* хранилище недоступно */ }
+    },
+    keys: () => {
+      let stored = [];
+      try { stored = Object.keys(storage); } catch { /* недоступно */ }
+      return [...new Set([...stored, ...memory.keys()])];
+    },
+  };
+}
+
+export function createStore({ storage, prefix = "gym:", now = () => Date.now(), retryMs = 1000 } = {}) {
+  const local = safeStorage(storage);
+  const listeners = new Set();
+  let cloud = null;
+  let remoteKeys = new Set();
+  let flushing = null;
+  let timer = null;
+  let delay = retryMs;
+  let merged = false;
+  let failed = false;
+
+  const raw = (key) => local.get(prefix + key);
+  const read = (key) => {
+    const value = parse(raw(key));
+    return valid(key, value) ? value : null;
+  };
+  const dataKeys = () =>
+    local.keys().filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length))
+      .filter((k) => DATA_KEY.test(k));
+
+  const dirty = () => {
+    try { return new Set(JSON.parse(raw(DIRTY)) ?? []); } catch { return new Set(); }
+  };
+  const saveDirty = (set) => local.set(prefix + DIRTY, JSON.stringify([...set]));
+  const emit = (reason = "write") => listeners.forEach((fn) => fn(reason));
+
+  function mark(...keys) {
+    const set = dirty();
+    keys.forEach((k) => set.add(k));
+    saveDirty(set);
+    schedule(0);
+  }
+
+  function stamp(key) {
+    // Новая запись всегда свежее прежней, даже если часы устройств расходятся.
+    return Math.max(now(), (read(key)?.updated ?? 0) + 1, (read(WIPE)?.updated ?? 0) + 1);
+  }
+
+  function write(key, value) {
+    local.set(prefix + key, JSON.stringify({ ...value, updated: stamp(key) }));
+    mark(key);
+    emit();
+  }
+
+  function schedule(ms) {
+    if (!cloud) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => flush(), ms);
+  }
+
+  async function push(key) {
+    const text = raw(key);
+    const entries = text === null ? [] : split(key, text);
+    for (const [k, v] of entries) {
+      await cloud.setItem(k, v);
+      remoteKeys.add(k);
+    }
+    const keep = new Set(entries.map(([k]) => k));
+    const stale = [...remoteKeys].filter(
+      (k) => !keep.has(k) && (k === key || CHUNK.exec(k)?.[1] === key),
+    );
+    for (const k of stale) {
+      await cloud.removeItem(k);
+      remoteKeys.delete(k);
+    }
+    return text;
+  }
+
+  async function drain() {
+    // Сначала облако читаем, иначе свежая пустая запись затёрла бы чужую.
+    if (!merged) await mergeNow();
+    for (const key of dirty()) {
+      const sent = await push(key);
+      // Пока отправляли, значение могло измениться: тогда ключ остаётся в очереди.
+      if (raw(key) === sent) {
+        const set = dirty();
+        set.delete(key);
+        saveDirty(set);
+      }
+    }
+  }
+
+  function flush() {
+    if (!cloud) return Promise.resolve();
+    flushing ??= drain()
+      .then(() => {
+        delay = retryMs;
+        failed = false;
+        if (dirty().size) schedule(0);
+      })
+      .catch(() => {
+        failed = true;
+        schedule(delay);
+        delay = Math.min(delay * 2, MAX_DELAY);
+      })
+      .finally(() => {
+        flushing = null;
+        emit("sync");
+      });
+    return flushing;
+  }
+
+  async function fetchRemote() {
+    const keys = (await cloud.getKeys()) ?? [];
+    const values = {};
+    for (let i = 0; i < keys.length; i += BATCH) {
+      Object.assign(values, await cloud.getItems(keys.slice(i, i + BATCH)));
+    }
+    remoteKeys = new Set(keys);
+    return values;
+  }
+
+  async function mergeNow() {
+    const remote = await fetchRemote();
+    const keys = new Set([...dataKeys(), ...Object.keys(remote).filter((k) => DATA_KEY.test(k))]);
+    const theirs = (key) => {
+      const text = join(key, remote);
+      const value = text ? parse(text) : null;
+      return valid(key, value) ? { text, value } : null;
+    };
+    const wipedAt = Math.max(read(WIPE)?.updated ?? 0, theirs(WIPE)?.value.updated ?? 0);
+    const set = dirty();
+    let changed = false;
+    for (const key of keys) {
+      const mine = read(key);
+      const other = theirs(key);
+      const latest = Math.max(mine?.updated ?? 0, other?.value.updated ?? 0);
+      if (key !== WIPE && latest <= wipedAt) {
+        if (raw(key) !== null) changed = true;
+        local.remove(prefix + key);
+        if (remoteKeys.has(key)) set.add(key);
+      } else if (other && other.value.updated > (mine?.updated ?? -1)) {
+        local.set(prefix + key, other.text);
+        set.delete(key);
+        changed = true;
+      } else if (mine && raw(key) !== other?.text) {
+        set.add(key);
+      }
+    }
+    saveDirty(set);
+    merged = true;
+    if (changed) emit("merge");
+  }
+
+  const workoutKeys = () => dataKeys().filter((k) => k.startsWith("w_"));
+
+  return {
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+
+    /** Подключает облако: читает, сливает и досылает очередь. */
+    attachCloud(backend) {
+      cloud = backend;
+      merged = false;
+      return flush();
+    },
+
+    /** Повторить сейчас (вернулась сеть, приложение открыли снова). */
+    sync({ reread = false } = {}) {
+      if (reread) merged = false;
+      delay = retryMs;
+      return flush();
+    },
+
+    status() {
+      const pending = dirty().size;
+      if (!cloud) return { state: "local", pending };
+      if (flushing) return { state: "syncing", pending };
+      return { state: failed || pending ? "pending" : "ok", pending };
+    },
+
+    profile() {
+      const saved = read("profile");
+      return {
+        v: 1, audience: "male", programId: null, restTimer: true, bar: 20, onboarded: false,
+        updated: 0, ...saved,
+      };
+    },
+    setProfile(patch) {
+      write("profile", { ...this.profile(), ...patch });
+    },
+
+    /** Занят ли этот номер тренировкой, в том числе удалённой. */
+    used: (id) => raw(`w_${id}`) !== null,
+
+    active() {
+      const w = read("active")?.w ?? null;
+      // Её уже закончили на другом устройстве.
+      return w && !read(`w_${w.id}`) ? w : null;
+    },
+    setActive(workout) {
+      write("active", { v: 1, w: workout });
+    },
+
+    workouts() {
+      return workoutKeys()
+        .map((k) => [k, read(k)])
+        .filter(([, v]) => v && !v.del)
+        .map(([k, v]) => ({ ...v, id: Number(k.slice(2)) }))
+        .sort((a, b) => a.e - b.e);
+    },
+    saveWorkout({ id, ...workout }) {
+      write(`w_${id}`, workout);
+    },
+    deleteWorkout(id) {
+      write(`w_${id}`, { v: 1, del: 1 });
+    },
+
+    favorites() {
+      return read("fav")?.ids ?? [];
+    },
+    toggleFavorite(id) {
+      const ids = this.favorites();
+      const on = !ids.includes(id);
+      write("fav", { v: 1, ids: on ? [...ids, id] : ids.filter((x) => x !== id) });
+      return on;
+    },
+
+    forms(exId) {
+      return read(`f_${exId}`)?.items ?? [];
+    },
+    addForm(exId, entry) {
+      const items = [entry, ...this.forms(exId)].slice(0, 5);
+      // Разбор техники не критичен: лишнее отрезаем, чтобы влезть в одно значение.
+      while (items.length > 1 && JSON.stringify(items).length > LIMIT - 100) items.pop();
+      write(`f_${exId}`, { v: 1, items });
+    },
+
+    exportData() {
+      const forms = {};
+      for (const key of dataKeys().filter((k) => k.startsWith("f_"))) {
+        forms[key.slice(2)] = this.forms(key.slice(2));
+      }
+      const { updated: _, ...profile } = this.profile();
+      return {
+        app: "gymbro", v: 1, exported: new Date(now()).toISOString(),
+        profile, fav: this.favorites(), workouts: this.workouts(), forms,
+      };
+    },
+
+    /** Добавляет данные из выгрузки. Возвращает число принятых тренировок. */
+    importData(data) {
+      if (data?.app !== "gymbro" || !Array.isArray(data.workouts)) {
+        throw new Error("Это не похоже на выгрузку GymBro");
+      }
+      const workouts = data.workouts.filter((w) => Number.isInteger(w?.id) && w.id > 0 && isWorkout(w));
+      for (const { updated: _, ...w } of workouts) this.saveWorkout(w);
+      if (data.profile && typeof data.profile === "object") {
+        const { updated: _, ...profile } = data.profile;
+        this.setProfile(profile);
+      }
+      if (Array.isArray(data.fav)) {
+        write("fav", { v: 1, ids: [...new Set([...this.favorites(), ...data.fav])] });
+      }
+      for (const [exId, items] of Object.entries(data.forms ?? {})) {
+        if (DATA_KEY.test(`f_${exId}`) && Array.isArray(items)) write(`f_${exId}`, { v: 1, items });
+      }
+      return workouts.length;
+    },
+
+    wipe() {
+      const at = stamp(WIPE);
+      const keys = new Set([...dataKeys(), ...[...remoteKeys].filter((k) => DATA_KEY.test(k))]);
+      keys.delete(WIPE);
+      keys.forEach((k) => local.remove(prefix + k));
+      local.set(prefix + WIPE, JSON.stringify({ v: 1, updated: at }));
+      mark(WIPE, ...keys);
+      emit();
+    },
+  };
+}

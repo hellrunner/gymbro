@@ -1,0 +1,110 @@
+// Всё общение с Telegram. Вне Telegram каждая функция тихо ничего не делает.
+
+const SCRIPT = "https://telegram.org/js/telegram-web-app.js?65";
+const TIMEOUT_MS = 4000;
+
+const app = () => window.Telegram?.WebApp ?? null;
+
+/** Открыты ли мы внутри Telegram (видно ещё до загрузки его скрипта). */
+export function looksLikeTelegram() {
+  return Boolean(
+    window.TelegramWebviewProxy || location.hash.includes("tgWebApp") || app()?.initData,
+  );
+}
+
+/** Грузит скрипт Telegram. Медленная сеть не должна задерживать приложение. */
+export function loadTelegram() {
+  if (app()) return Promise.resolve(app());
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = SCRIPT;
+    script.onload = () => resolve(app());
+    script.onerror = () => resolve(null);
+    setTimeout(() => resolve(app()), TIMEOUT_MS);
+    document.head.append(script);
+  });
+}
+
+/** Id пользователя: у каждого аккаунта на устройстве свой локальный кэш. */
+export function userId() {
+  const known = app()?.initDataUnsafe?.user?.id;
+  if (known) return String(known);
+  try {
+    const data = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+    return String(JSON.parse(new URLSearchParams(data).get("user")).id);
+  } catch {
+    return "";
+  }
+}
+
+const has = (version) => Boolean(app()?.isVersionAtLeast?.(version));
+
+export const hasBackButton = () => has("6.1") && looksLikeTelegram();
+
+export function colorScheme() {
+  if (looksLikeTelegram() && app()?.colorScheme) return app().colorScheme;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/** Один раз после загрузки скрипта. */
+export function setup({ onTheme, onBack }) {
+  const web = app();
+  if (!web) return;
+  web.ready?.();
+  web.expand?.();
+  if (has("7.7")) web.disableVerticalSwipes?.();
+  if (has("6.1")) web.BackButton?.onClick(onBack);
+  web.onEvent?.("themeChanged", onTheme);
+}
+
+export function paint(background) {
+  const web = app();
+  if (!web || !has("6.1")) return;
+  web.setBackgroundColor?.(background);
+  if (has("6.9")) web.setHeaderColor?.(background);
+  if (has("7.10")) web.setBottomBarColor?.(background);
+}
+
+export function showBack(visible) {
+  if (!has("6.1")) return;
+  const button = app().BackButton;
+  if (visible) button?.show();
+  else button?.hide();
+}
+
+export function confirmClosing(on) {
+  if (!has("6.2")) return;
+  if (on) app().enableClosingConfirmation?.();
+  else app().disableClosingConfirmation?.();
+}
+
+/** kind: tap | select | success | warning */
+export function haptic(kind) {
+  const feedback = has("6.1") ? app().HapticFeedback : null;
+  if (!feedback) return;
+  if (kind === "tap") feedback.impactOccurred("light");
+  else if (kind === "select") feedback.selectionChanged();
+  else feedback.notificationOccurred(kind);
+}
+
+/** CloudStorage в виде промисов или null. */
+export function cloudStorage() {
+  const storage = has("6.9") ? app().CloudStorage : null;
+  if (!storage) return null;
+  const call = (method, ...args) =>
+    new Promise((resolve, reject) => {
+      // Колбэк может не прийти вовсе, поэтому нужен свой таймаут.
+      const timer = setTimeout(() => reject(new Error("CloudStorage timeout")), 8000);
+      storage[method](...args, (error, result) => {
+        clearTimeout(timer);
+        if (error) reject(new Error(String(error)));
+        else resolve(result);
+      });
+    });
+  return {
+    getKeys: () => call("getKeys"),
+    getItems: (keys) => call("getItems", keys),
+    setItem: (key, value) => call("setItem", key, value),
+    removeItem: (key) => call("removeItem", key),
+  };
+}

@@ -1,0 +1,376 @@
+// Экран тренировки и итог после неё.
+
+import * as catalog from "../catalog.js";
+import { drawPlates, plateText } from "../plates.js";
+import * as tg from "../tg.js";
+import { beep } from "../timer.js";
+import {
+  button, clock, confirmSheet, date, gif, h, holdButton, iconButton, icon, number, plural, setLabel,
+  sheet, thumb, toast, tons,
+} from "../ui.js";
+import * as flow from "../workout.js";
+
+const WEIGHT_STEP = 2.5;
+
+// --- степперы ---
+
+/** Число с кнопками минус и плюс; по нажатию на число открывается клавиатура. */
+export function stepper({ label, unit, value, step, min = 0, max, empty = "0", decimals, onChange }) {
+  let current = value ?? 0;
+  const shown = h("b");
+  const caption = h("span", null, unit);
+  const paint = () => { shown.textContent = current ? number(current) : empty; };
+  const set = (next) => {
+    current = Math.min(max, Math.max(min, Math.round(next * 100) / 100));
+    paint();
+    onChange(current);
+  };
+  const type = () => {
+    const input = h("input", {
+      type: "text", inputmode: decimals ? "decimal" : "numeric", class: "number-input",
+      "aria-label": label, value: current ? number(current) : "", autocomplete: "off",
+    });
+    sheet(label, (close) => [
+      h("form", {
+        onsubmit: (event) => {
+          event.preventDefault();
+          const typed = Number(input.value.trim().replace(",", ".") || 0);
+          if (Number.isFinite(typed) && typed >= 0) set(decimals ? typed : Math.round(typed));
+          close();
+        },
+      }, input, h("button", { type: "submit", class: "button primary big" }, "Готово")),
+    ]);
+    input.focus();
+    input.select();
+  };
+  paint();
+  return h("div", { class: "stepper" },
+    holdButton("minus", `${label}: меньше`, (times) => set(current - step * times)),
+    h("button", { type: "button", class: "value", "aria-label": `${label}: ввести число`, onclick: type }, shown, caption),
+    holdButton("plus", `${label}: больше`, (times) => set(current + step * times)));
+}
+
+/** Поля одного подхода: вес, повторы или секунды и блины для штанги. */
+function setFields(ex, timed, draft, bar) {
+  const plates = h("div", { class: "plates" });
+  const drawBar = () => {
+    if (!catalog.isBarbell(ex) || timed) return;
+    plates.replaceChildren(drawPlates(draft.weight ?? 0, bar), h("p", null, plateText(draft.weight ?? 0, bar)));
+  };
+  const rows = [];
+  // Без веса: показываем степпер веса только по просьбе.
+  const plain = catalog.isBodyweight(ex) || timed || ex.group === "cardio";
+  const weightRow = () => stepper({
+    label: catalog.isAssisted(ex) ? "Противовес" : "Вес",
+    unit: catalog.isAssisted(ex) ? "кг противовес" : plain ? "кг сверху" : "кг",
+    value: draft.weight, step: WEIGHT_STEP, max: 1000, decimals: true,
+    onChange: (v) => { draft.weight = v || null; drawBar(); },
+  });
+  if (!plain || draft.weight) rows.push(weightRow());
+  else {
+    const add = button("Добавить вес", () => add.replaceWith(weightRow()), "text");
+    rows.push(add);
+  }
+  const reps = stepper({
+    label: timed ? "Секунды" : "Повторы", unit: timed ? "сек" : "повторов",
+    value: draft.reps, step: timed ? 5 : 1, min: 1, max: timed ? 7200 : 1000,
+    onChange: (v) => { draft.reps = v; },
+  });
+  rows.push(reps);
+  drawBar();
+  return { rows, plates: catalog.isBarbell(ex) && !timed ? plates : null };
+}
+
+// --- секундомер ---
+
+function stopwatch(plan, onDone) {
+  const [low, high] = (plan.match(/\d+/g) ?? []).map(Number);
+  let started = 0;
+  let interval = null;
+  let next = [low, high].filter(Boolean);
+  const face = h("b", { class: "watch-face" }, "0:00");
+  const goal = h("p", null, low ? `Цель: ${high ? `${low}-${high}` : low} сек` : "Держи, сколько сможешь");
+  const elapsed = () => Math.floor((Date.now() - started) / 1000);
+  sheet("Секундомер", (close) => {
+    const go = button("Старт", () => {
+      if (!started) {
+        // Три секунды, чтобы встать в позицию.
+        started = Date.now() + 3000;
+        go.textContent = "Стоп";
+        interval = setInterval(() => {
+          const passed = elapsed();
+          face.textContent = passed < 0 ? `-${-passed}` : clock(passed);
+          if (next.length && passed >= next[0]) {
+            next = next.slice(1);
+            beep(2);
+            tg.haptic("success");
+          }
+        }, 200);
+        face.textContent = "-3";
+        return;
+      }
+      const seconds = elapsed();
+      close();
+      if (seconds > 0) onDone(seconds);
+    }, "primary big");
+    return [goal, face, go];
+  }, { onClose: () => clearInterval(interval) });
+}
+
+// --- шторки ---
+
+function editSet(app, pos, index) {
+  const workout = app.store.active();
+  const item = workout.items[pos];
+  const [weight, reps, timed] = item.done[index];
+  const draft = { weight, reps };
+  sheet(`Подход ${index + 1}`, (close) => {
+    const fields = setFields(catalog.exercise(item.ex), Boolean(timed), draft, app.store.profile().bar);
+    return [
+      fields.rows,
+      fields.plates,
+      h("div", { class: "row" },
+        button("Удалить", () => {
+          flow.removeSet(app.store, pos, index);
+          close();
+          app.router.refresh();
+        }, "danger"),
+        button("Сохранить", () => {
+          flow.editSet(app.store, pos, index, draft.weight, draft.reps);
+          close();
+          app.router.refresh();
+        }, "primary")),
+    ];
+  });
+}
+
+function technique(ex) {
+  sheet("Техника", () => [
+    h("h3", null, ex.name),
+    ex.steps.length ? h("ol", { class: "steps" }, ex.steps.map((step) => h("li", null, step)))
+      : h("p", null, "Описания для этого упражнения нет."),
+  ]);
+}
+
+function swapSheet(app, pos) {
+  const item = app.store.active().items[pos];
+  const choices = flow.alternatives(item);
+  sheet("Тренажёр занят?", (close) => [
+    choices.length
+      ? h("ul", { class: "choices" }, choices.map((id) => {
+        const ex = catalog.exercise(id);
+        return h("li", null, h("button", {
+          type: "button",
+          onclick: () => {
+            flow.swap(app.store, pos, id);
+            tg.haptic("success");
+            close();
+            app.router.refresh();
+            toast("Заменил");
+          },
+        }, thumb(ex), h("span", null, ex.name, h("small", null, ex.equipment))));
+      }))
+      : h("p", null, "Замен для этого упражнения нет."),
+  ]);
+}
+
+function jumpList(app) {
+  const workout = app.store.active();
+  sheet("Упражнения дня", (close) => [
+    h("ul", { class: "choices" }, workout.items.map((item, pos) => {
+      const ex = catalog.exercise(item.ex);
+      return h("li", null, h("button", {
+        type: "button", "aria-current": pos === workout.pos ? "step" : null,
+        onclick: () => { flow.goTo(app.store, pos); close(); app.router.refresh(); },
+      }, thumb(ex), h("span", null, ex.name, h("small", null, `${item.done.length} из ${item.sets}`))));
+    })),
+    button("Добавить упражнение", () => { close(); app.router.go("exercises", { pick: true }); }),
+  ]);
+}
+
+// --- действия ---
+
+function log(app, draft) {
+  const { pos } = app.store.active();
+  const workout = flow.logSet(app.store, pos, draft.weight, draft.reps);
+  const index = workout.items[pos].done.length - 1;
+  tg.haptic("success");
+  if (app.store.profile().restTimer && flow.needsRest(workout, pos)) app.timer.start(workout.items[pos].rest);
+  else app.timer.stop();
+  app.router.refresh();
+  toast(`Записал ${setLabel(workout.items[pos].done[index])}`, {
+    action: "Отменить",
+    onAction: () => {
+      flow.removeSet(app.store, pos, index);
+      app.timer.stop();
+      app.router.refresh();
+    },
+  });
+}
+
+async function finish(app) {
+  const workout = app.store.active();
+  if (!flow.setCount(workout)) {
+    if (!(await confirmSheet("Закончить?", "Подходов нет, тренировку не сохраняю.", "Закончить"))) return;
+  } else if (!flow.isComplete(workout)) {
+    if (!(await confirmSheet("Закончить?", "Сделано не всё. Всё равно закончить?", "Да, закончить"))) return;
+  }
+  const summary = flow.finish(app.store);
+  app.timer.stop();
+  app.drafts.clear();
+  if (summary) {
+    tg.haptic("success");
+    app.router.reset("home", { name: "summary", params: { summary } });
+  } else app.router.reset("home");
+}
+
+/** Свайп влево и вправо листает упражнения. */
+function swipeable(element, onSwipe) {
+  let from = null;
+  element.addEventListener("touchstart", (e) => {
+    from = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null;
+  }, { passive: true });
+  element.addEventListener("touchend", (e) => {
+    if (!from) return;
+    const dx = e.changedTouches[0].clientX - from[0];
+    const dy = e.changedTouches[0].clientY - from[1];
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) onSwipe(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+/** Экран не гаснет, пока идёт тренировка. */
+function keepAwake(app) {
+  let lock = null;
+  let left = false;
+  const request = async () => {
+    if (document.visibilityState !== "visible") return;
+    try {
+      lock = await navigator.wakeLock?.request("screen");
+      if (left) lock?.release();
+    } catch { /* не критично */ }
+  };
+  request();
+  document.addEventListener("visibilitychange", request);
+  app.onLeave(() => {
+    left = true;
+    document.removeEventListener("visibilitychange", request);
+    lock?.release().catch(() => {});
+  });
+}
+
+export function workout(app) {
+  const active = app.store.active();
+  if (!active) {
+    return {
+      el: h("div", { class: "screen" },
+        h("p", { class: "empty" }, "Тренировка уже закончена."),
+        button("На главную", () => app.router.reset("home"), "primary")),
+      nav: "home",
+    };
+  }
+  keepAwake(app);
+  const { pos } = active;
+  const item = active.items[pos];
+  const ex = catalog.exercise(item.ex);
+  const timed = flow.isTimedItem(item);
+  const workouts = app.store.workouts();
+  const bar = app.store.profile().bar;
+
+  const key = `${active.id}:${pos}:${item.ex}:${item.done.length}`;
+  if (!app.drafts.has(key)) app.drafts.set(key, flow.suggestion(active, pos, workouts, bar));
+  const draft = app.drafts.get(key);
+  if (app.prefill?.ex === item.ex) {
+    draft.reps = app.prefill.reps;
+    app.prefill = null;
+  }
+
+  const move = (delta) => {
+    const next = pos + delta;
+    if (next < 0 || next >= active.items.length) return;
+    flow.goTo(app.store, next);
+    tg.haptic("select");
+    app.router.refresh();
+    document.getElementById("screen").scrollTop = 0;
+  };
+  const fields = setFields(ex, timed, draft, bar);
+  const last = flow.lastTime(workouts, item.ex);
+  const complete = item.done.length >= item.sets;
+
+  const main = h("div", { class: `exercise ${fields.plates ? "barbell-day" : ""}` },
+    gif(ex),
+    h("h1", { class: "exercise-name" }, ex.name),
+    h("p", { class: "target" },
+      h("b", null, `${item.sets} × ${item.reps}`), ` отдых ${clock(item.rest)}`),
+    h("div", { class: "today" },
+      h("h2", null, `Сегодня ${item.done.length} из ${item.sets}`),
+      h("ul", { class: "chips" }, item.done.map((set, index) =>
+        h("li", null, h("button", {
+          type: "button", class: "chip done", "aria-label": `Подход ${index + 1}: ${setLabel(set)}. Изменить`,
+          onclick: () => editSet(app, pos, index),
+        }, setLabel(set)))),
+      Array.from({ length: Math.max(0, item.sets - item.done.length) }, () =>
+        h("li", { class: "chip todo", "aria-hidden": "true" })))),
+    h("p", { class: "last-time" }, last
+      ? `Прошлый раз, ${date(last.workout.e, { day: "numeric", month: "short" })}: ${last.sets.map(setLabel).join(", ")}`
+      : "Ещё не делал это упражнение"),
+    h("div", { class: "tools" },
+      h("button", { type: "button", onclick: () => technique(ex) }, icon("info"), "Техника"),
+      h("button", { type: "button", onclick: () => swapSheet(app, pos) }, icon("swap"), "Замена"),
+      h("button", { type: "button", onclick: () => app.router.go("camera", { ex: item.ex }) }, icon("camera"), "Камера")),
+    item.note && h("p", { class: "note" }, item.note));
+  swipeable(main, move);
+
+  const next = complete && pos < active.items.length - 1;
+  const logButton = button("Записать подход", () => log(app, draft), next ? "big" : "primary big");
+  const dock = h("div", { class: "dock panel" },
+    fields.plates,
+    fields.rows,
+    timed && button("Секундомер", () => stopwatch(item.reps, (seconds) => {
+      draft.reps = seconds;
+      app.router.refresh();
+    }), ""),
+    logButton,
+    next && button("Следующее упражнение", () => move(1), "primary big"),
+    complete && flow.isComplete(active) && button("Завершить тренировку", () => finish(app), "primary big"));
+
+  const segments = active.items.map((it, i) =>
+    h("i", { class: `${it.done.length >= it.sets ? "full" : it.done.length ? "part" : ""} ${i === pos ? "here" : ""}` }));
+  const el = h("div", { class: "screen workout" },
+    h("header", { class: "top" },
+      h("button", { type: "button", class: "back-own icon-button", "aria-label": "Назад", onclick: () => app.router.back() }, icon("back")),
+      iconButton("back", "Предыдущее упражнение", () => move(-1), pos === 0 ? "off" : ""),
+      h("button", { type: "button", class: "progress", "aria-label": `Упражнение ${pos + 1} из ${active.items.length}. Открыть список`, onclick: () => jumpList(app) },
+        h("span", null, `${pos + 1} из ${active.items.length}`), h("span", { class: "segments" }, segments)),
+      iconButton("next", "Следующее упражнение", () => move(1), pos === active.items.length - 1 ? "off" : ""),
+      button("Финиш", () => finish(app), "small")),
+    main,
+    dock);
+  return { el, nav: null, back: true };
+}
+
+const RECORD = {
+  weight: (r) => `${setLabel(r.set)} - новый вес`,
+  e1rm: (r) => `расчётный максимум ${number(Math.round(r.value * 10) / 10)} кг`,
+  reps: (r) => (r.set[2] ? `${r.set[1]} сек` : plural(r.set[1], "повтор", "повтора", "повторов")),
+};
+
+/** Только слово в нужной форме, без числа. */
+const word = (n, ...forms) => plural(n, ...forms).split(" ")[1];
+
+export function summary(app, { summary: data }) {
+  const stat = (value, label) => h("div", null, h("b", null, value), h("span", null, label));
+  const el = h("div", { class: "screen" },
+    h("header", { class: "top" }, h("h1", null, "Готово")),
+    h("p", { class: "sub" }, data.title),
+    h("div", { class: "stats" },
+      stat(String(data.minutes), word(data.minutes, "минута", "минуты", "минут")),
+      stat(String(data.sets), word(data.sets, "подход", "подхода", "подходов")),
+      data.tonnage ? stat(tons(data.tonnage), "тоннаж") : null),
+    data.records.length
+      ? [h("h2", null, "Новые рекорды"),
+        h("ul", { class: "records" }, data.records.map((r) =>
+          h("li", null, h("span", null, catalog.exercise(r.exId).name), h("b", null, RECORD[r.kind](r)))))]
+      : h("p", { class: "note" }, "Без рекордов, но работа засчитана."),
+    h("div", { class: "dock" }, button("На главную", () => app.router.reset("home"), "primary big")));
+  return { el, nav: null, back: true };
+}
