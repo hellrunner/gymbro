@@ -10,6 +10,7 @@ import {
   sheet, stepper, thumb, toast, tons,
 } from "../ui.js";
 import * as flow from "../workout.js";
+import { sendSummary } from "./together.js";
 
 const WEIGHT_STEP = 2.5;
 
@@ -352,6 +353,7 @@ const word = (n, ...forms) => plural(n, ...forms).split(" ")[1];
 
 export function summary(app, { summary: data }) {
   const stat = (value, label) => h("div", null, h("b", null, value), h("span", null, label));
+  const her = app.store.partner();
   const el = h("div", { class: "screen" },
     h("header", { class: "top" }, h("h1", null, "Готово")),
     h("p", { class: "sub" }, data.title),
@@ -372,6 +374,8 @@ export function summary(app, { summary: data }) {
         h("ul", { class: "records" }, data.records.map((r) =>
           h("li", null, h("span", null, catalog.exercise(r.exId).name), h("b", null, RECORD[r.kind](r)))))]
       : h("p", { class: "note" }, "Без рекордов, но работа засчитана."),
-    h("div", { class: "dock" }, button("На главную", () => app.router.reset("home"), "primary big")));
+    h("div", { class: "dock" },
+      her && button(`Отправить: ${her.name}`, () => sendSummary(app, data), "big"),
+      button("На главную", () => app.router.reset("home"), "primary big")));
   return { el, nav: null, back: true };
 }

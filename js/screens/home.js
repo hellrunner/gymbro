@@ -22,6 +22,7 @@ function onboarding(app) {
     app.store.setProfile({ audience: program.audience, programId: program.id, onboarded: true });
     tg.haptic("success");
     app.router.reset("home");
+    app.checkInbox();
   };
   const choose = (value) => {
     app.store.setProfile({ audience: value });
@@ -96,7 +97,9 @@ export function home(app, params) {
 
   const workouts = app.store.workouts();
   const active = app.store.active();
-  const day = program.days.find((d) => d.id === params.day) ?? flow.nextDay(program, workouts);
+  const pick = app.store.pick();
+  const picked = program.days.find((d) => d.id === pick?.day);
+  const day = program.days.find((d) => d.id === params.day) ?? picked ?? flow.nextDay(program, workouts);
   const start = () => {
     flow.start(app.store, program, day);
     tg.haptic("tap");
@@ -114,7 +117,8 @@ export function home(app, params) {
       h("h2", { class: "day" }, day.title),
       h("div", { class: "sub-row" },
         h("p", { class: "sub" }, program.title),
-        button("Другой день", () => chooseDay(app, program, day, (picked) => app.router.replace("home", { day: picked.id })), "small")),
+        button("Другой день", () => chooseDay(app, program, day, (chosen) => app.router.replace("home", { day: chosen.id })), "small")),
+      picked === day ? h("p", { class: "note" }, `Предложение: ${pick.name}`) : null,
       muscleTags(day.items),
       planRows(day.items),
     ];

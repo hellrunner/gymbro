@@ -27,6 +27,7 @@ export function start(store, program, day) {
     id, p: program.id, d: day.id, t: day.title, s: now, pos: 0, items: day.items.map(makeItem),
   };
   store.setActive(workout);
+  if (store.pick()) store.setPick(null);
   return workout;
 }
 

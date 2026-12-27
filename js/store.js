@@ -8,7 +8,7 @@ export const LIMIT = 4096;
 const WIPE = "wipe";
 const DIRTY = "~dirty";
 const CHUNK = /^(.+)__(\d+)$/;
-const DATA_KEY = /^(profile|active|fav|weight|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
+const DATA_KEY = /^(profile|active|fav|weight|partner|pick|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
 const BATCH = 50;
 const MAX_DELAY = 60_000;
 
@@ -36,6 +36,7 @@ function valid(key, value) {
     return Array.isArray(value.items) &&
       value.items.every((i) => Array.isArray(i) && Number.isInteger(i[0]) && typeof i[1] === "number");
   }
+  if (key === "partner") return value.w === null || (Array.isArray(value.w?.days) && Array.isArray(value.w.levels) && Array.isArray(value.w.news));
   if (key.startsWith("f_")) return Array.isArray(value.items);
   return true;
 }
@@ -314,6 +315,28 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       const items = this.weights().filter(([d]) => d !== day);
       if (kg !== null) items.push([day, kg]);
       write("weight", { v: 1, items: items.sort((a, b) => a[0] - b[0]) });
+    },
+
+    /** Последняя сводка партнёра или null. */
+    partner() {
+      return read("partner")?.w ?? null;
+    },
+    setPartner(data) {
+      write("partner", { v: 1, w: data });
+    },
+    /** Когда я в последний раз отправлял свои данные. */
+    setPartnerSent(at) {
+      const data = this.partner();
+      if (data) this.setPartner({ ...data, sent: at });
+    },
+
+    /** Тренировка, предложенная партнёром и принятая: {program, day, name}. Живёт до начала тренировки. */
+    pick() {
+      const pick = read("pick")?.w ?? null;
+      return pick?.program === this.profile().programId ? pick : null;
+    },
+    setPick(pick) {
+      write("pick", { v: 1, w: pick });
     },
 
     forms(exId) {

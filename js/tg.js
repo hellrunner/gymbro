@@ -37,6 +37,21 @@ export function userId() {
   }
 }
 
+export const userName = () => app()?.initDataUnsafe?.user?.first_name ?? "";
+
+/** Параметр ссылки t.me/бот?startapp=... */
+export function startParam() {
+  return app()?.initDataUnsafe?.start_param
+    ?? new URLSearchParams(location.search).get("tgWebAppStartParam") ?? "";
+}
+
+/** Выбор чата с готовым сообщением. false - мы не в Telegram. */
+export function share(url, text) {
+  if (!has("6.1") || !userId()) return false;
+  app().openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+  return true;
+}
+
 const has = (version) => Boolean(app()?.isVersionAtLeast?.(version));
 
 export const hasBackButton = () => has("6.1") && looksLikeTelegram();

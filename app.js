@@ -13,14 +13,15 @@ import { home } from "./js/screens/home.js";
 import { progress } from "./js/screens/progress.js";
 import { session } from "./js/screens/session.js";
 import { settings } from "./js/screens/settings.js";
+import { receive, together } from "./js/screens/together.js";
 import { summary, workout } from "./js/screens/workout.js";
 
 const screens = {
   home, workout, summary, exercises, exercise: exerciseScreen, progress, session,
-  settings, camera, live, analyze, result,
+  settings, camera, live, analyze, result, together,
 };
 const TABS = [["home", "Сегодня", "today"], ["exercises", "Упражнения", "list"],
-  ["camera", "Камера", "camera"], ["progress", "Прогресс", "chart"]];
+  ["camera", "Камера", "camera"], ["progress", "Прогресс", "chart"], ["together", "Вместе", "together"]];
 
 const $ = (id) => document.getElementById(id);
 const prefix = `gym:${tg.userId()}:`;
@@ -42,6 +43,13 @@ const app = {
   drafts: new Map(), // набранные, но не записанные значения степперов
   prefill: null, // повторы с камеры: {ex, reps}
   result: null, // последний разбор техники
+  inbox: "", // код из ссылки партнёра, пока его не разобрали
+  checkInbox() {
+    if (!app.inbox || !store.profile().onboarded) return;
+    const code = app.inbox;
+    app.inbox = "";
+    receive(app, code);
+  },
   waiting: false, // ждём облако перед знакомством
   onLeave: (fn) => cleanups.push(fn),
   setResult(value) {
@@ -137,7 +145,10 @@ async function connectTelegram() {
   // Появилась кнопка «Назад» и, возможно, данные из облака. Камеру не перезапускаем.
   const busy = ["live", "analyze", "result"].includes(router.current().name);
   app.waiting = false;
-  if (!busy) router.refresh();
+  if (busy) return;
+  router.refresh();
+  app.inbox = tg.startParam();
+  app.checkInbox();
 }
 
 function registerWorker() {
