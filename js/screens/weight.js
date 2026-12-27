@@ -1,10 +1,9 @@
-// Вес тела: короткая строка внизу «Активности», график и записи - в шторке.
+// Вес тела: короткая строка в «Прогрессе», график и записи - в шторке.
 
 import { dateOf, dayOf } from "../activity.js";
+import { curve, lineChart } from "../charts.js";
 import * as tg from "../tg.js";
 import { button, h, iconButton, number, sheet, stepper, toast } from "../ui.js";
-import { curve } from "./activity.js";
-import { lineChart } from "./progress.js";
 
 const SHOWN_DAYS = 120;
 const FIRST = 70; // с чего начинается степпер, пока записей нет

@@ -1,125 +1,205 @@
-// Прогресс: тренировки, объём по неделям, рекорды и графики.
+// Прогресс: «Сила» (рост, вес тела, недели), «Календарь» (дни и тренировки), «Награды» (серия, достижения, рекорды).
 
+import {
+  achievements, averageGrowth, dateOf, dayOf, GAP, nextReward, rewardsAt, streak, trends,
+} from "../activity.js";
 import * as catalog from "../catalog.js";
+import { bars, curve, lineChart, volumeChart } from "../charts.js";
 import {
   bestE1rm, bestReps, bestWeighted, historyOf, setsOf, tonnage, weeklyVolume,
 } from "../records.js";
 import {
-  button, confirmSheet, date, h, number, plural, s, segmented, setLabel, thumb, tons,
+  button, date, h, icon, iconButton, number, plural, s, segmented, setLabel, sheet, thumb, tons,
 } from "../ui.js";
+import { weightSection } from "./weight.js";
 
-const W = 340;
-const H = 180;
-const PAD = { left: 40, right: 16, top: 16, bottom: 26 };
-const round = (v) => Math.round(v * 10) / 10;
+const REWARD = { treat: "Сладкое", adult: "18+" };
+const PLATES = ["p0", "p5", "p10", "p15", "p20", "p25"];
 
-// --- графики: одна серия, значения по нажатию, ниже всегда есть список ---
+export const rewardIcon = (kind) => (kind === "treat"
+  ? icon("treat")
+  : s("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
+    s("circle", { cx: 12, cy: 12, r: 10.5 }), s("text", { x: 12, y: 15.7 }, "18+")));
 
-function frame(label, max, min, unit) {
-  const root = s("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": label });
-  const y = (v) => PAD.top + (1 - (v - min) / (max - min || 1)) * (H - PAD.top - PAD.bottom);
-  for (const value of [min, (min + max) / 2, max]) {
-    root.append(
-      s("line", { class: "grid", x1: PAD.left, x2: W - PAD.right, y1: y(value), y2: y(value) }),
-      s("text", { class: "axis", x: PAD.left - 6, y: y(value) + 4, "text-anchor": "end" }, number(round(value))));
-  }
-  root.append(s("text", { class: "axis", x: 2, y: 10 }, unit));
-  return { root, y };
-}
+export const rewardList = (kinds) =>
+  h("ul", { class: "rewards" }, kinds.map((kind) => h("li", null, rewardIcon(kind), REWARD[kind])));
 
-/** Точка или столбец, который можно нажать: значение пишется под графиком. */
-function pickable(element, text, readout) {
-  const pick = () => { readout.textContent = text; };
-  element.setAttribute("tabindex", "0");
-  element.setAttribute("role", "button");
-  element.setAttribute("aria-label", text);
-  element.addEventListener("click", pick);
-  element.addEventListener("focus", pick);
-}
+/** Блин: чем выше уровень, тем тяжелее. */
+export const badge = (level) =>
+  s("svg", { class: "badge", viewBox: "0 0 48 48", "aria-hidden": "true" },
+    s("circle", { class: `plate ${PLATES[level]}`, cx: 24, cy: 24, r: 22 }),
+    s("circle", { class: "ring", cx: 24, cy: 24, r: 15 }),
+    s("circle", { class: "hole", cx: 24, cy: 24, r: 5 }));
 
-export function lineChart(points, unit, label) {
-  const values = points.map((p) => p.value);
-  const spread = (Math.max(...values) - Math.min(...values)) || Math.max(1, values[0] * 0.2);
-  const min = Math.max(0, Math.floor(Math.min(...values) - spread * 0.25));
-  const max = Math.ceil(Math.max(...values) + spread * 0.25);
-  const { root, y } = frame(label, max, min, unit);
-  const inner = W - PAD.left - PAD.right - 16;
-  const x = (i) => PAD.left + 8 + (points.length === 1 ? inner / 2 : (i * inner) / (points.length - 1));
-  const text = (p) => `${date(p.time)}: ${number(p.value)} ${unit}`;
-  const readout = h("p", { class: "readout", "aria-live": "polite" }, text(points.at(-1)));
-  if (points.length > 1) {
-    root.append(s("polyline", { class: "line", points: points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ") }));
-  }
-  const width = Math.min(40, inner / Math.max(1, points.length - 1));
-  points.forEach((p, i) => {
-    const hit = s("g", { class: "point" },
-      s("rect", { class: "hit", x: x(i) - width / 2, y: 0, width, height: H - PAD.bottom }),
-      s("circle", { cx: x(i), cy: y(p.value), r: i === points.length - 1 ? 5 : 4 }));
-    pickable(hit, text(p), readout);
-    root.append(hit);
-  });
-  const day = (p) => date(p.time, { day: "numeric", month: "short" });
-  root.append(s("text", { class: "axis", x: points.length === 1 ? x(0) : PAD.left, y: H - 8, "text-anchor": points.length === 1 ? "middle" : "start" }, day(points[0])));
-  if (points.length > 1) root.append(s("text", { class: "axis", x: W - PAD.right, y: H - 8, "text-anchor": "end" }, day(points.at(-1))));
-  return h("figure", { class: "figure" }, root, readout);
-}
-
-const METRICS = {
-  e1rm: ["1ПМ", "кг", (sets) => bestE1rm(sets)],
-  weight: ["Вес", "кг", (sets) => bestWeighted(sets)?.[0]],
-  reps: ["Повторы", "раз", (sets) => bestReps(sets, false)?.[1]],
-  time: ["Время", "сек", (sets) => bestReps(sets, true)?.[1]],
+const every = (app) => {
+  const { treat, adult } = app.store.profile();
+  return { treat, adult };
 };
 
-/** График лучшего результата по тренировкам с выбором показателя. */
-export function exerciseChart(history) {
-  const series = Object.entries(METRICS).map(([key, [title, unit, pick]]) => {
-    const points = history
-      .map((e) => ({ time: e.workout.e, value: pick(e.sets) }))
-      .filter((p) => p.value)
-      .map((p) => ({ ...p, value: round(p.value) }));
-    return { key, title, unit, points };
-  }).filter((m) => m.points.length);
-  const box = h("div");
-  const draw = (key) => {
-    const metric = series.find((m) => m.key === key) ?? series[0];
+export function rewardSheet(app) {
+  const box = h("div", { class: "reward-options" });
+  const row = (key, title, steps) => [
+    h("h3", null, title),
+    segmented(title, [[0, "Нет"], ...steps.map((n) => [n, String(n)])], app.store.profile()[key], (value) => {
+      app.store.setProfile({ [key]: value });
+      draw();
+    }),
+  ];
+  const draw = () => box.replaceChildren(
+    ...row("treat", "Сладкое", [2, 3, 4, 6]), ...row("adult", "18+", [3, 6, 9, 12]));
+  draw();
+  sheet("За что награда", () => [
+    h("p", { class: "note" }, "Раз в сколько тренировок серии. На втором телефоне поставь так же, тогда награды совпадут."),
+    box,
+  ], { onClose: () => app.router.refresh() });
+}
+
+/** Ряд тренировок до награды: какие сделаны и где что ждёт. */
+function track(count, rules) {
+  const size = Math.max(rules.treat, rules.adult);
+  if (!size) return null;
+  const start = count ? Math.floor((count - 1) / size) * size : 0;
+  return h("ol", { class: "track", "aria-label": "Путь до награды" }, Array.from({ length: size }, (_, i) => {
+    const n = start + i + 1;
+    const kinds = rewardsAt(n, rules);
+    const label = [`Тренировка ${n}`, n <= count ? "сделана" : "впереди", ...kinds.map((k) => REWARD[k])].join(", ");
+    return h("li", { class: n <= count ? "done" : "", "aria-label": label },
+      h("span", { class: "marks" }, kinds.map(rewardIcon)), h("i"));
+  }));
+}
+
+function hero(app, workouts) {
+  const rules = every(app);
+  const state = streak(workouts, new Date());
+  const { count, best, until } = state;
+  const next = nextReward(count, rules);
+  const today = rewardsAt(state.days.get(dayOf(new Date())) ?? 0, rules);
+  const day = until && dateOf(until).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  return h("section", { class: "streak" },
+    h("h2", null, "Серия"),
+    h("p", { class: "streak-count" }, h("b", null, String(count)),
+      h("span", null, `${plural(count, "тренировка", "тренировки", "тренировок").split(" ")[1]} подряд`)),
+    h("p", { class: "note" }, count
+      ? `Следующая не позже: ${day}. Лучшая серия: ${best}.`
+      : `Серия начнётся с ближайшей тренировки. Отдыхать можно до ${GAP - 1} дней подряд.`),
+    track(count, rules),
+    today.length ? h("div", { class: "reward-today" }, h("h2", null, "Сегодня заслужили"), rewardList(today)) : null,
+    next && h("p", null, `До награды «${next.kinds.map((k) => REWARD[k]).join(" и ")}»: ${plural(next.left, "тренировка", "тренировки", "тренировок")}`),
+    button("Настроить награды", () => rewardSheet(app), "small"));
+}
+
+function monthTotals(workouts) {
+  if (!workouts.length) return "В этом месяце тренировок нет.";
+  const lifted = workouts.reduce((n, w) => n + tonnage(w), 0);
+  const sets = workouts.reduce((n, w) => n + setsOf(w).length, 0);
+  return ["За месяц: " + plural(workouts.length, "тренировка", "тренировки", "тренировок"),
+    plural(sets, "подход", "подхода", "подходов"), lifted && tons(lifted)].filter(Boolean).join(", ");
+}
+
+function calendar(app, workouts, params) {
+  const rules = every(app);
+  const state = streak(workouts, new Date());
+  const box = h("section", { class: "calendar" });
+  const now = new Date();
+  const draw = (shift) => {
+    params.month = shift; // чтобы после просмотра тренировки вернуться в тот же месяц
+    const first = new Date(now.getFullYear(), now.getMonth() + shift, 1);
+    const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const title = first.toLocaleDateString("ru-RU", { month: "long", year: "numeric" }).replace(" г.", "");
+    const blanks = Array.from({ length: (first.getDay() + 6) % 7 }, () => h("li", { "aria-hidden": "true" }));
+    const days = Array.from({ length }, (_, i) => {
+      const day = dayOf(first) + i;
+      const n = state.days.get(day);
+      const kinds = rewardsAt(n ?? 0, rules);
+      const cell = [h("span", null, String(i + 1)), h("span", { class: "marks" }, kinds.map(rewardIcon))];
+      const today = day === dayOf(now) ? "today" : "";
+      if (!n) return h("li", { class: today }, cell);
+      const done = workouts.findLast((w) => dayOf(new Date(w.s * 1000)) === day);
+      return h("li", { class: `done ${today}` }, h("button", {
+        type: "button", onclick: () => app.router.go("session", { id: done.id }),
+        "aria-label": [i + 1, "тренировка", ...kinds.map((k) => REWARD[k])].join(", "),
+      }, cell));
+    });
+    const forward = iconButton("next", "Следующий месяц", () => draw(shift + 1));
+    forward.disabled = shift >= 0;
+    const shown = workouts.filter((w) => {
+      const at = new Date(w.s * 1000);
+      return at.getFullYear() === first.getFullYear() && at.getMonth() === first.getMonth();
+    });
     box.replaceChildren(
-      series.length > 1 ? segmented("Показатель", series.map((m) => [m.key, m.title]), metric.key, draw) : "",
-      lineChart(metric.points, metric.unit, `${metric.title} по тренировкам`),
-      metric.points.length === 1 ? h("p", { class: "note" }, "График появится после второй тренировки.") : "");
+      h("header", null, iconButton("back", "Предыдущий месяц", () => draw(shift - 1)), h("h2", { "aria-live": "polite" }, title), forward),
+      h("ol", { class: "month" },
+        ["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((d) => h("li", { class: "weekday", "aria-hidden": "true" }, d)),
+        blanks, days),
+      h("p", { class: "note" }, monthTotals(shown)),
+      workoutList(app, shown));
   };
-  if (series.length) draw(series[0].key);
+  draw(params.month ?? 0);
   return box;
 }
 
-function volumeChart(weeks) {
-  const useTons = weeks.some((w) => w.tonnage);
-  const value = (w) => (useTons ? w.tonnage : w.sets);
-  const unit = useTons ? "т" : "подх.";
-  const scale = useTons ? 1000 : 1;
-  const max = Math.max(...weeks.map((w) => value(w) / scale)) * 1.1 || 1;
-  const { root, y } = frame("Объём по неделям", useTons ? Math.ceil(max * 2) / 2 : Math.ceil(max), 0, unit);
-  const slot = (W - PAD.left - PAD.right) / weeks.length;
-  const short = (d) => d.toLocaleDateString("ru-RU", { day: "numeric", month: "numeric" });
-  const text = (w) => `Неделя с ${short(w.start)}: ${tons(w.tonnage)}, ${plural(w.count, "тренировка", "тренировки", "тренировок")}`;
-  const readout = h("p", { class: "readout", "aria-live": "polite" }, text(weeks.at(-1)));
-  weeks.forEach((week, i) => {
-    const x = PAD.left + i * slot + 4;
-    const top = y(value(week) / scale);
-    const base = y(0);
-    const height = base - top;
-    const radius = Math.min(4, height);
-    const bar = s("g", { class: "bar" },
-      s("rect", { class: "hit", x: x - 4, y: 0, width: slot, height: base }),
-      height > 0 && s("path", { d: `M${x} ${base}V${top + radius}q0 -${radius} ${radius} -${radius}h${slot - 8 - radius * 2}q${radius} 0 ${radius} ${radius}V${base}Z` }));
-    pickable(bar, text(week), readout);
-    root.append(bar);
-    if (i % 2 === 1) root.append(s("text", { class: "axis", x: x + (slot - 8) / 2, y: H - 8, "text-anchor": "middle" }, short(week.start)));
-  });
-  return h("figure", { class: "figure" }, root, readout);
+// --- сила: главное на вкладке ---
+
+const PERIODS = [[30, "Месяц"], [90, "3 месяца"], [0, "Всё время"]];
+const signed = (v) => `${v > 0 ? "+" : ""}${v}%`;
+
+function strength(app, workouts) {
+  const box = h("section", { class: "strength" });
+  let period = 90;
+  let chosen = null;
+  const draw = () => {
+    const since = period ? Date.now() / 1000 - period * 86_400 : 0;
+    const list = trends(workouts.filter((w) => w.s >= since)).slice(0, 8);
+    const now = list.find((t) => t.id === chosen) ?? list[0];
+    const total = averageGrowth(list);
+    const periods = segmented("Период", PERIODS, period, (value) => { period = value; draw(); });
+    if (!now) {
+      box.replaceChildren(h("h2", null, "Сила"), workouts.length ? periods : "",
+        h("p", { class: "note" }, "Здесь будет рост рабочих весов. Для графика нужно сделать одно упражнение хотя бы два раза."));
+      return;
+    }
+    const ex = catalog.exercise(now.id);
+    const kg = now.unit === "кг";
+    box.replaceChildren(
+      h("h2", null, "Сила"),
+      h("p", { class: "strength-total" }, h("b", null, signed(total.change)),
+        h("span", null, `средний рост в ${total.count === 1 ? "1 упражнении" : `${total.count} упражнениях`}`)),
+      periods,
+      h("h3", null, ex.name),
+      lineChart(now.points, now.unit, `${ex.name}: рост по тренировкам`),
+      kg ? h("p", { class: "note" }, "Это расчётный максимум на один раз (1ПМ) по твоим подходам.") : "",
+      h("ul", { class: "lifts" }, list.map((t) => h("li", null, h("button", {
+        type: "button", "aria-pressed": String(t === now),
+        onclick: () => { chosen = t.id; draw(); },
+      },
+      h("span", null, catalog.exercise(t.id).name,
+        h("small", null, `${number(t.points[0].value)} → ${number(t.points.at(-1).value)} ${t.unit}`)),
+      curve(t.points.map((p) => p.value)),
+      h("b", null, signed(t.change)))))),
+      button("Подробнее об упражнении", () => app.router.go("exercise", { id: now.id }), "small"));
+  };
+  draw();
+  return box;
 }
 
-// --- вкладки ---
+function volume(workouts) {
+  const weeks = weeklyVolume(workouts, new Date());
+  const lifted = weeks.some((w) => w.tonnage);
+  const now = weeks.at(-1);
+  const what = "Поднятый вес - это вес, умноженный на повторы, по всем подходам. Например, 60 кг на 10 раз - это 600 кг.";
+  const open = () => sheet("Последние 8 недель", () => [volumeChart(weeks), lifted ? h("p", { class: "note" }, what) : null]);
+  const tile = (title, value, pick) =>
+    h("li", null, h("button", { type: "button", onclick: open },
+      h("span", { class: "tile-title" }, title), h("b", null, value), bars(weeks.map(pick)), h("small", null, "за эту неделю")));
+  return [
+    h("h2", null, "Последние 8 недель"),
+    h("ul", { class: "tiles" },
+      tile("Тренировки", String(now.count), (w) => w.count),
+      lifted
+        ? tile("Поднятый вес", tons(now.tonnage), (w) => w.tonnage)
+        : tile("Подходы", String(now.sets), (w) => w.sets)),
+  ];
+}
 
 function workoutList(app, workouts) {
   return h("ul", { class: "sessions" }, workouts.slice().reverse().map((w) =>
@@ -127,19 +207,6 @@ function workoutList(app, workouts) {
       h("span", { class: "when" }, h("b", null, date(w.s, { day: "numeric" })), date(w.s, { month: "short" })),
       h("span", null, w.t, h("small", null,
         [plural(setsOf(w).length, "подход", "подхода", "подходов"), tonnage(w) && tons(tonnage(w))].filter(Boolean).join(", ")))))));
-}
-
-function volume(workouts) {
-  const weeks = weeklyVolume(workouts, new Date());
-  return [
-    h("h2", null, "Объём за 8 недель"),
-    volumeChart(weeks),
-    h("table", null,
-      h("thead", null, h("tr", null, ["Неделя с", "Тренировки", "Подходы", "Тоннаж"].map((t) => h("th", { scope: "col" }, t)))),
-      h("tbody", null, weeks.slice().reverse().map((w) => h("tr", null,
-        h("td", null, w.start.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })),
-        h("td", null, String(w.count)), h("td", null, String(w.sets)), h("td", null, tons(w.tonnage)))))),
-  ];
 }
 
 function recordList(app, workouts) {
@@ -151,43 +218,41 @@ function recordList(app, workouts) {
     const oneRm = !catalog.isAssisted(ex) && bestE1rm(sets);
     return h("li", null, h("button", { type: "button", onclick: () => app.router.go("exercise", { id }) },
       thumb(ex),
-      h("span", null, ex.name, oneRm ? h("small", null, `1ПМ около ${number(round(oneRm))} кг`) : null),
+      h("span", null, ex.name, oneRm ? h("small", null, `1ПМ около ${number(Math.round(oneRm * 10) / 10)} кг`) : null),
       h("b", { class: "record" }, setLabel(best))));
   }));
 }
 
-export function progress(app, params) {
-  const workouts = app.store.workouts();
-  const tab = params.tab ?? "list";
-  const views = { list: workoutList, volume: (_, w) => volume(w), records: recordList };
-  const el = h("div", { class: "screen" },
-    h("header", { class: "top" }, h("h1", null, "Прогресс")),
-    workouts.length
-      ? [segmented("Что показать", [["list", "Тренировки"], ["volume", "Объём"], ["records", "Рекорды"]], tab,
-        (value) => app.router.replace("progress", { tab: value })),
-      views[tab](app, workouts)]
-      : [h("p", { class: "empty" }, "Здесь появятся тренировки, рекорды и графики после первой законченной тренировки."),
-        button("К тренировке", () => app.router.reset("home"), "primary")]);
-  return { el, nav: "progress" };
+function badges(workouts) {
+  const shown = (v) => number(v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v));
+  return [
+    h("h2", null, "Достижения"),
+    h("ul", { class: "badges" }, achievements(workouts).map((a) => {
+      const unit = a.unit && ` ${a.unit}`;
+      const text = a.goal ? `${shown(a.value)} из ${a.goal}${unit}` : `${shown(a.value)}${unit}, максимум`;
+      return h("li", null, badge(a.level),
+        h("div", null,
+          h("h3", null, a.title),
+          h("progress", { max: a.goal ?? 1, value: a.goal ? a.value : 1, "aria-label": `${a.title}: ${text}` }),
+          h("p", { class: "note" }, `${text}. Уровень ${a.level} из 5`)));
+    })),
+  ];
 }
 
-export function session(app, { id }) {
-  const workout = app.store.workouts().find((w) => w.id === id);
-  if (!workout) return { el: h("div", { class: "screen" }, h("p", { class: "empty" }, "Этой тренировки уже нет.")), nav: "progress" };
-  const remove = async () => {
-    if (!(await confirmSheet("Удалить тренировку?", "Подходы пропадут из истории и рекордов. Вернуть не получится.", "Удалить"))) return;
-    app.store.deleteWorkout(id);
-    app.router.back();
-  };
+const VIEWS = {
+  strength: ["Сила", (app, workouts) => [strength(app, workouts), weightSection(app), volume(workouts)]],
+  calendar: ["Календарь", calendar],
+  rewards: ["Награды", (app, workouts) => [
+    hero(app, workouts), badges(workouts),
+    workouts.length ? [h("h2", null, "Рекорды"), recordList(app, workouts)] : null]],
+};
+
+export function progress(app, params) {
+  const tab = VIEWS[params.tab] ? params.tab : "strength";
   const el = h("div", { class: "screen" },
-    h("header", { class: "top" }, h("h1", null, date(workout.s))),
-    h("p", { class: "sub" }, `${workout.t}, ${Math.max(1, Math.round((workout.e - workout.s) / 60))} мин${tonnage(workout) ? `, ${tons(tonnage(workout))}` : ""}`),
-    workout.x.map(([exId, sets]) => {
-      const ex = catalog.exercise(exId);
-      return h("section", { class: "done-exercise" },
-        h("button", { type: "button", class: "item", onclick: () => app.router.go("exercise", { id: exId }) }, thumb(ex), h("span", null, ex.name)),
-        h("ul", { class: "chips" }, sets.map((set) => h("li", { class: "chip" }, setLabel(set)))));
-    }),
-    button("Удалить тренировку", remove, "danger"));
+    h("header", { class: "top" }, h("h1", null, "Прогресс")),
+    segmented("Что показать", Object.entries(VIEWS).map(([key, [title]]) => [key, title]), tab,
+      (value) => app.router.replace("progress", { tab: value })),
+    VIEWS[tab][1](app, app.store.workouts(), params));
   return { el, nav: "progress" };
 }

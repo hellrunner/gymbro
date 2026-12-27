@@ -4,7 +4,7 @@ import * as catalog from "../catalog.js";
 import { bestE1rm, bestReps, bestWeighted, historyOf } from "../records.js";
 import { button, date, gif, h, icon, number, setLabel, thumb } from "../ui.js";
 import * as flow from "../workout.js";
-import { exerciseChart } from "./progress.js";
+import { exerciseChart } from "../charts.js";
 
 function records(history) {
   const sets = history.flatMap((e) => e.sets);

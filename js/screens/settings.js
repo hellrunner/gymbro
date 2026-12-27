@@ -3,7 +3,7 @@
 import * as catalog from "../catalog.js";
 import * as tg from "../tg.js";
 import { button, confirmSheet, h, number, plural, segmented, sheet, toast } from "../ui.js";
-import { rewardSheet } from "./activity.js";
+import { rewardSheet } from "./progress.js";
 import { programList } from "./home.js";
 
 export function toCsv(data) {
