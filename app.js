@@ -1,6 +1,6 @@
 // Сборка приложения: хранилище, Telegram, экраны, нижняя панель, таймер отдыха.
 
-import { loadCatalog } from "./js/catalog.js";
+import { loadCatalog, setOwn } from "./js/catalog.js";
 import { createRouter } from "./js/router.js";
 import { createStore } from "./js/store.js";
 import * as tg from "./js/tg.js";
@@ -10,6 +10,7 @@ import { analyze, camera, live, result } from "./js/screens/camera.js";
 import { exerciseScreen } from "./js/screens/exercise.js";
 import { exercises } from "./js/screens/exercises.js";
 import { home } from "./js/screens/home.js";
+import { programDay, programScreen } from "./js/screens/program.js";
 import { progress } from "./js/screens/progress.js";
 import { session } from "./js/screens/session.js";
 import { settings } from "./js/screens/settings.js";
@@ -18,7 +19,7 @@ import { summary, workout } from "./js/screens/workout.js";
 
 const screens = {
   home, workout, summary, exercises, exercise: exerciseScreen, progress, session,
-  settings, camera, live, analyze, result, together,
+  settings, camera, live, analyze, result, together, program: programScreen, programDay,
 };
 const TABS = [["home", "Сегодня", "today"], ["exercises", "Упражнения", "list"],
   ["camera", "Камера", "camera"], ["progress", "Прогресс", "chart"], ["together", "Вместе", "together"]];
@@ -186,6 +187,7 @@ async function main() {
       button("Повторить", () => location.reload(), "primary")));
     return;
   }
+  setOwn(store.programs());
   router = createRouter({ render, screens });
   app.router = router;
   app.waiting = tg.looksLikeTelegram() && !store.profile().onboarded;
@@ -193,6 +195,7 @@ async function main() {
   timer.refresh();
 
   store.onChange((reason) => {
+    setOwn(store.programs()); // до любой перерисовки
     // Из облака приехали свежие данные: перерисуем, если это никому не помешает.
     if (reason === "merge") applyTheme();
     if (reason === "merge" && !sheetOpen() && !["live", "analyze", "result", "summary"].includes(router.current().name)) {

@@ -20,6 +20,8 @@ export const s = (tag, attrs, ...children) =>
 const ICONS = {
   back: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
   gear: "M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1",
   today: "M5 6h14v14H5zM5 10h14M9 3v5M15 3v5",
   list: "M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1",

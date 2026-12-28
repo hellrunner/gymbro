@@ -18,6 +18,7 @@ const TIMED = new Set(["2135", "0705"]);
 
 let exercises = [];
 let programs = [];
+let own = []; // свои программы из хранилища
 const byId = new Map();
 
 export async function loadCatalog() {
@@ -41,7 +42,13 @@ export const exercise = (id) =>
 
 export const programsFor = (audience, place = "gym") =>
   programs.filter((p) => p.audience === audience && (p.place ?? "gym") === place);
-export const program = (id) => programs.find((p) => p.id === id) ?? null;
+export const program = (id) => programs.find((p) => p.id === id) ?? own.find((p) => p.id === id) ?? null;
+
+/** Пустые дни не тренируют, а программу без упражнений не выбрать. */
+export function setOwn(list) {
+  own = list.map((p) => ({ ...p, days: p.days.filter((d) => d.items.length) })).filter((p) => p.days.length);
+}
+export const ownPrograms = () => own;
 
 export const gifUrl = (ex) => (ex.gif ? MEDIA + ex.gif : "");
 export const thumbUrl = (ex) =>

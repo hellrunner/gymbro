@@ -3,6 +3,7 @@
 import * as catalog from "../catalog.js";
 import { h, icon, thumb } from "../ui.js";
 import * as flow from "../workout.js";
+import { addToDay } from "./program.js";
 
 /** Поле поиска, фильтры и список. onPick получает id. */
 export function picker(app, onPick, state = { query: "", group: "" }) {
@@ -50,13 +51,15 @@ export function exercises(app, params) {
   // Запрос и группа переживают уход в карточку упражнения и обратно.
   params.filter ??= { query: "", group: "" };
   const pick = params.pick && app.store.active();
+  const forDay = Boolean(params.program); // выбор упражнения для своей программы
   const open = (id) => {
+    if (forDay) return addToDay(app, params, id);
     if (!pick) return app.router.go("exercise", { id });
     flow.addExercise(app.store, id);
     app.router.back();
   };
   const el = h("div", { class: "screen" },
-    h("header", { class: "top" }, h("h1", null, pick ? "Добавить" : "Упражнения")),
+    h("header", { class: "top" }, h("h1", null, pick || forDay ? "Добавить" : "Упражнения")),
     picker(app, open, params.filter));
-  return { el, nav: pick ? null : "exercises" };
+  return { el, nav: forDay ? "home" : pick ? null : "exercises", back: forDay };
 }
