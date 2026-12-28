@@ -96,8 +96,9 @@ export function complete(jar, id, now = Date.now()) {
   return jar.items.some((i) => i.id === id && i.state === "open") ? tidy({ ...jar, items: finish(jar.items, id) }, now) : jar;
 }
 
-export const putBack = (jar, id) =>
-  jar.items.some((i) => i.id === id && i.state === "open") ? change(jar, id, { state: "in" }) : jar;
+/** back - когда вернули: старая ссылка «открыто» его уже не откроет. */
+export const putBack = (jar, id, now = Date.now()) =>
+  jar.items.some((i) => i.id === id && i.state === "open") ? change(jar, id, { state: "in", back: now }) : jar;
 
 export const markSent = (jar, ids) =>
   ({ ...jar, items: jar.items.map((i) => (i.from === "me" && ids.includes(i.id) ? { ...i, sent: true } : i)) });
@@ -167,7 +168,7 @@ export function merge(jar, decoded, now = Date.now()) {
       if (wish.state !== "i" || full(items)) continue;
       items = [...items, { id: wish.id, text: wish.text, kind: wish.kind, from: "her", state: "in", sent: true, at: decoded.at }];
       added += 1;
-    } else if (wish.state === "o" && item.state === "in") {
+    } else if (wish.state === "o" && item.state === "in" && decoded.at > (item.back ?? 0)) {
       items = items.map((i) => (i === item ? { ...i, state: "open" } : i));
       opened += 1;
     } else if (wish.state === "d" && item.state !== "done") {

@@ -94,9 +94,14 @@ function receiveWishes(app, fresh) {
     return;
   }
   const { jar, added, opened, done } = wishes.merge(app.store.jar(), fresh);
-  if (added || opened || done) app.store.setJar(jar);
+  // Telegram повторяет ссылку при каждом перезапуске: без новостей с экрана не уводим.
+  if (!added && !opened && !done) {
+    toast("В банке ничего нового.");
+    return;
+  }
+  app.store.setJar(jar);
   app.router.reset("together", "jar");
-  toast(added ? `Новых желаний в банке: ${added}` : opened || done ? "Банка обновлена." : "В банке ничего нового.");
+  toast(added ? `Новых желаний в банке: ${added}` : "Банка обновлена.");
 }
 
 // Виды кодов в ссылке: [разобрать, принять].
@@ -123,7 +128,7 @@ function receivePartner(app, fresh) {
   const old = app.store.partner();
   if (old?.uid === fresh.uid) {
     if (fresh.at <= old.at) return; // ту же или старую ссылку открыли ещё раз
-    app.store.setPartner(partner.merge(old, fresh));
+    app.store.setPartner(partner.merge(old, fresh, app.store.mateWorkouts().map((w) => dayOf(new Date(w.s * 1000)))));
     app.router.reset("together");
     if (fresh.suggest) offer(app, fresh.name, fresh.suggest);
     else toast(`Обновил: ${fresh.name}`);

@@ -193,8 +193,11 @@ const REWARD = { treat: "сладкое", adult: "18+" };
 export const rewardWords = (kinds) => kinds.map((k) => REWARD[k]).join(" и ");
 
 /** Новая запись о партнёре: дни копятся, а новости - это разница с прошлой сводкой. */
-export function merge(old, { suggest: _, ...fresh }) {
-  const days = new Map((old?.days ?? []).map((d) => [d[0], d]));
+export function merge(old, { suggest: _, ...fresh }, keep = []) {
+  // Дня нет в свежей сводке, хотя она его захватывает, - партнёр удалил тренировку. keep - дни, записанные у меня.
+  const from = fresh.days[0]?.[0] ?? 0;
+  const here = new Set([...keep, ...fresh.days.map((d) => d[0])]);
+  const days = new Map((old?.days ?? []).filter((d) => d[0] < from || here.has(d[0])).map((d) => [d[0], d]));
   const seen = new Set(days.keys());
   fresh.days.forEach((d) => {
     // Тренировку вдвоём партнёр мог сделать по моей программе: её название знаю только я.

@@ -3,6 +3,8 @@
 const SCRIPT = "https://telegram.org/js/telegram-web-app.js?65";
 const TIMEOUT_MS = 4000;
 
+let loading = null;
+
 const app = () => window.Telegram?.WebApp ?? null;
 
 /** Открыты ли мы внутри Telegram (видно ещё до загрузки его скрипта). */
@@ -13,17 +15,25 @@ export function looksLikeTelegram() {
 }
 
 /** Грузит скрипт Telegram. Медленная сеть не должна задерживать приложение. */
-export function loadTelegram() {
+export function loadTelegram(onLate) {
   if (app()) return Promise.resolve(app());
-  return new Promise((resolve) => {
+  let late = false;
+  loading ??= new Promise((resolve) => {
     const script = document.createElement("script");
     script.src = SCRIPT;
     script.onload = () => resolve(app());
-    script.onerror = () => resolve(null);
-    setTimeout(() => resolve(app()), TIMEOUT_MS);
+    // Нет сети: в следующий раз пробуем заново.
+    script.onerror = () => { script.remove(); loading = null; resolve(null); };
     document.head.append(script);
   });
+  loading.then((web) => { if (late && web) onLate(); });
+  return Promise.race([loading, new Promise((resolve) => setTimeout(() => {
+    late = true;
+    resolve(app());
+  }, TIMEOUT_MS))]);
 }
+
+export const isReady = () => Boolean(app());
 
 /** Id пользователя: у каждого аккаунта на устройстве свой локальный кэш. */
 export function userId() {

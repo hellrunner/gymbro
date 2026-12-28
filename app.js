@@ -138,8 +138,21 @@ function onBack() {
   else router.back();
 }
 
+let connected = false;
+
+/** Без сети скрипт Telegram не загрузится, поэтому пробуем ещё раз, когда она появится. */
 async function connectTelegram() {
-  await tg.loadTelegram();
+  if (connected) return;
+  await tg.loadTelegram(connectTelegram);
+  if (connected) return;
+  if (!tg.isReady()) {
+    if (app.waiting) {
+      app.waiting = false;
+      router.refresh();
+    }
+    return;
+  }
+  connected = true;
   tg.setup({ onTheme: applyTheme, onBack });
   applyTheme();
   const cloud = tg.cloudStorage();
@@ -148,7 +161,8 @@ async function connectTelegram() {
   const busy = ["live", "analyze", "result"].includes(router.current().name);
   app.waiting = false;
   if (busy) return;
-  router.refresh();
+  // Открытую шторку не трогаем: экран обновится при следующем действии.
+  if (!sheetOpen()) router.refresh();
   app.inbox = tg.startParam();
   app.checkInbox();
 }
@@ -204,11 +218,12 @@ async function main() {
     }
     if (reason === "sync") document.dispatchEvent(new Event("syncchange"));
   });
-  addEventListener("online", () => store.sync());
+  addEventListener("online", () => (connected ? store.sync() : connectTelegram()));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     timer.refresh();
-    store.sync({ reread: true });
+    if (connected) store.sync({ reread: true });
+    else connectTelegram();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheetOpen()) closeSheet(); });
 
