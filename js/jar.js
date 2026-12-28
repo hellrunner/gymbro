@@ -103,15 +103,15 @@ export const putBack = (jar, id, now = Date.now()) =>
 export const markSent = (jar, ids) =>
   ({ ...jar, items: jar.items.map((i) => (i.from === "me" && ids.includes(i.id) ? { ...i, sent: true } : i)) });
 
-// --- обмен: 3|uid|имя|время|список ---
+// --- обмен: 3|uid|имя|время|список или 3|uid|имя|время|тексты видны обоим 0/1|список ---
 
 /** Что уйдёт с кнопкой «Отправить желания»: новые, затем исполненные (свежие первыми). */
 export const outgoing = (jar) => [...unsent(jar), ...jar.items.filter((i) => i.state === "done").reverse()];
 
 /** Кладёт в ссылку, сколько влезет. ids - какие записи вошли. */
-export function encodeWishes({ uid, name, at, entries }) {
+export function encodeWishes({ uid, name, at, entries, shown = null }) {
   const letters = [...String(name ?? "").replace(/[|\p{Cc}]/gu, "").trim()].slice(0, NAME).join("");
-  const head = ["3", uid, letters, Math.round(at / 1000).toString(36), ""].join("|");
+  const head = ["3", uid, letters, Math.round(at / 1000).toString(36), ...(shown === null ? [] : [shown ? 1 : 0]), ""].join("|");
   const rows = [];
   const ids = [];
   let code = pack(head);
@@ -136,10 +136,13 @@ export function decodeWishes(code) {
   } catch {
     return null;
   }
+  const flag = parts.length === 6 ? parts.splice(4, 1)[0] : null; // настройка администратора
   const [version, uid, name, time, list] = parts;
-  if (version !== "3" || parts.length !== 5 || !/^\d{1,20}$/.test(uid) || !/^[0-9a-z]{1,8}$/.test(time) || !list) return null;
+  if (flag !== null && flag !== "0" && flag !== "1") return null;
+  if (version !== "3" || parts.length !== 5 || !/^\d{1,20}$/.test(uid) || !/^[0-9a-z]{1,8}$/.test(time)) return null;
+  if (!list && flag === null) return null;
   const at = parseInt(time, 36) * 1000;
-  const rows = list.split(ROW);
+  const rows = list ? list.split(ROW) : [];
   if (at > Date.now() + 86_400_000 || rows.length > MAX_WISHES) return null;
   const seen = new Set();
   const wishes = [];
@@ -153,7 +156,7 @@ export function decodeWishes(code) {
     wishes.push({ id, kind: KIND_OF[kind], state, ...(state === "i" && { text }) });
   }
   const who = [...name.replace(/\p{Cc}/gu, "").trim()].slice(0, NAME).join("") || "Партнёр";
-  return { uid, at, name: who, list: wishes };
+  return { uid, at, name: who, shown: flag === null ? null : flag === "1", list: wishes };
 }
 
 /** Добавляет новые желания партнёра и двигает состояния известных. Назад в банку ничего не возвращает. */

@@ -543,3 +543,11 @@ body:has(.turns) #toast { top: calc(var(--top) + 126px); }
 .reveal .icon { width: 56px; height: 56px; }
 .jar-shake { display: block; animation: jar-shake 0.7s ease-in-out; }
 @keyframes jar-shake { 20%, 60% { transform: rotate(-14deg); } 40%, 80% { transform: rotate(14deg); } }
+
+/* --- администратор --- */
+.top-actions { display: flex; }
+.admin .history li { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.admin .history li > span { width: auto; min-width: 88px; flex: 0 1 auto; }
+.admin .history .icon { color: var(--muted); }
+.wish-card .wish-text:has(.icon) { display: flex; align-items: center; gap: 10px; }
+.wish-card .wish-text > span { min-width: 0; overflow-wrap: anywhere; }

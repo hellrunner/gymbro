@@ -28,7 +28,8 @@ function save(app, jar) {
 
 /** Отправляет записи ссылкой; вошедшие новые желания помечает отправленными. */
 function send(app, entries, text) {
-  const { code, ids } = wishes.encodeWishes({ uid: tg.userId(), name: tg.userName(), at: Date.now(), entries });
+  const { code, ids } = wishes.encodeWishes({ uid: tg.userId(), name: tg.userName(), at: Date.now(), entries,
+    shown: app.admin ? app.store.profile().jarView === "both" : null });
   if (!tg.share(partner.link(code), text)) {
     toast("Отправить можно только из Telegram.");
     return;
@@ -38,6 +39,10 @@ function send(app, entries, text) {
     toast("Не всё влезло в одно сообщение. Отправь ещё раз.");
   }
 }
+
+/** Настройка администратора: видны ли тексты обоим. */
+export const sendView = (app) => send(app, [], app.store.profile().jarView === "both"
+  ? "Тексты желаний теперь видны нам обоим. Открой ссылку." : "Тексты желаний скрыты до награды. Открой ссылку.");
 
 /** Новое желание или правка старого. */
 function wishSheet(app, { item = null, kind = "treat" } = {}) {
@@ -152,7 +157,9 @@ function opened(app, list, her) {
 function inside(app, jar, her) {
   const all = wishes.waiting(jar);
   const own = all.filter((i) => i.from === "me");
-  const theirs = all.length - own.length;
+  const hers = all.filter((i) => i.from === "her");
+  const theirs = hers.length;
+  const shown = app.store.profile().jarView === "both";
   return [
     h("h2", null, "В банке"),
     !all.length && h("p", { class: "note" }, "Пока пусто. Загадай первое желание."),
@@ -160,6 +167,8 @@ function inside(app, jar, her) {
       type: "button", onclick: () => wishSheet(app, { item }),
     }, rewardIcon(item.kind), h("span", { class: "wish-text" }, item.text, h("small", null, KIND[item.kind])))))),
     theirs > 0 && h("p", { class: "wish-hidden" }, `От: ${her?.name ?? "Партнёр"} - ${theirs}`),
+    theirs > 0 && shown && h("ul", { class: "wishes" }, hers.map((item) => h("li", { class: "wish-card" },
+      h("p", { class: "wish-text" }, rewardIcon(item.kind), h("span", null, item.text))))),
     button("Добавить желание", () => wishSheet(app)),
   ];
 }
@@ -173,7 +182,9 @@ function sending(app, jar, her) {
   }
   return h("section", { class: "exchange" },
     button(`Отправить желания: ${her.name}`, () => send(app, wishes.outgoing(app.store.jar()), MESSAGE), "primary big"),
-    h("p", { class: "note" }, `${her.name} увидит, сколько желаний в банке, но не тексты. Текст откроется за награду: наугад или при выборе.`));
+    h("p", { class: "note" }, app.store.profile().jarView === "both"
+      ? "Тексты желаний видны вам обоим."
+      : `${her.name} увидит, сколько желаний в банке. Текст откроется за награду: наугад или при выборе.${app.admin ? "" : " Администратор приложения может посмотреть тексты раньше."}`));
 }
 
 function history(app, list) {

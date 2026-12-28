@@ -5,7 +5,9 @@ import { createRouter } from "./js/router.js";
 import { createStore } from "./js/store.js";
 import * as tg from "./js/tg.js";
 import { beep, createTimer, unlockSound } from "./js/timer.js";
-import { button, clock, closeAllSheets, closeSheet, h, icon, sheetOpen } from "./js/ui.js";
+import { button, clock, closeAllSheets, closeSheet, h, icon, sheetOpen, toast } from "./js/ui.js";
+import * as access from "./js/admin.js";
+import { admin } from "./js/screens/admin.js";
 import { analyze, camera, live, result } from "./js/screens/camera.js";
 import { exerciseScreen } from "./js/screens/exercise.js";
 import { exercises } from "./js/screens/exercises.js";
@@ -20,7 +22,7 @@ import { summary, workout } from "./js/screens/workout.js";
 
 const screens = {
   home, workout, summary, exercises, exercise: exerciseScreen, progress, session,
-  settings, camera, live, analyze, result, together, program: programScreen, programDay, jar,
+  settings, camera, live, analyze, result, together, program: programScreen, programDay, jar, admin,
 };
 const TABS = [["home", "Сегодня", "today"], ["exercises", "Упражнения", "list"],
   ["camera", "Камера", "camera"], ["progress", "Прогресс", "chart"], ["together", "Вместе", "together"]];
@@ -41,6 +43,7 @@ let router = null;
 
 const app = {
   store,
+  admin: false, // открыт ли экран администратора
   applyTheme,
   drafts: new Map(), // набранные, но не записанные значения степперов
   prefill: null, // повторы с камеры: {ex, reps}
@@ -50,7 +53,8 @@ const app = {
     if (!app.inbox || !store.profile().onboarded) return;
     const code = app.inbox;
     app.inbox = "";
-    receive(app, code);
+    if (access.isAdminCode(code)) takeAdmin(code);
+    else receive(app, code);
   },
   waiting: false, // ждём облако перед знакомством
   onLeave: (fn) => cleanups.push(fn),
@@ -138,6 +142,14 @@ function onBack() {
   else router.back();
 }
 
+/** Ссылка администратора подписана для одного человека, у других не сработает. */
+async function takeAdmin(code) {
+  if (app.admin) return; // Telegram повторяет ссылку при каждом перезапуске
+  app.admin = await access.accept(store, code);
+  if (app.admin) router.reset("home", "admin");
+  else toast("Эта ссылка не для твоего аккаунта.");
+}
+
 let connected = false;
 
 /** Без сети скрипт Telegram не загрузится, поэтому пробуем ещё раз, когда она появится. */
@@ -157,6 +169,7 @@ async function connectTelegram() {
   applyTheme();
   const cloud = tg.cloudStorage();
   if (cloud) await Promise.race([store.attachCloud(cloud), new Promise((r) => setTimeout(r, 6000))]);
+  app.admin = await access.check(store);
   // Появилась кнопка «Назад» и, возможно, данные из облака. Камеру не перезапускаем.
   const busy = ["live", "analyze", "result"].includes(router.current().name);
   app.waiting = false;
@@ -205,6 +218,7 @@ async function main() {
   setOwn(store.programs());
   router = createRouter({ render, screens });
   app.router = router;
+  app.admin = await access.check(store);
   app.waiting = tg.looksLikeTelegram() && !store.profile().onboarded;
   router.restore("home");
   timer.refresh();

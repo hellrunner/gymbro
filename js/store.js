@@ -8,7 +8,7 @@ export const LIMIT = 4096;
 const WIPE = "wipe";
 const DIRTY = "~dirty";
 const CHUNK = /^(.+)__(\d+)$/;
-const DATA_KEY = /^(profile|active|fav|weight|partner|pick|duo|jar|wipe|c_\d+|w_\d+|p_\d+|f_[A-Za-z0-9-]+)$/;
+const DATA_KEY = /^(profile|active|fav|weight|partner|pick|duo|jar|admin|wipe|c_\d+|w_\d+|p_\d+|f_[A-Za-z0-9-]+)$/;
 const BATCH = 50;
 const MAX_DELAY = 60_000;
 
@@ -279,6 +279,7 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       const saved = read("profile");
       return {
         v: 1, audience: "male", programId: null, restTimer: true, bar: 20, onboarded: false,
+        jarView: "hidden", // тексты желаний партнёра: hidden, admin или both
         theme: "auto", treat: 3, adult: 6, // награды: раз в сколько тренировок серии, 0 - выключено
         updated: 0, ...saved,
       };
@@ -347,6 +348,13 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
     },
     deleteProgram(id) {
       write(id, { v: 1, del: 1 });
+    },
+
+    adminCode() {
+      return read("admin")?.code ?? "";
+    },
+    setAdminCode(code) {
+      write("admin", { v: 1, code });
     },
 
     favorites() {

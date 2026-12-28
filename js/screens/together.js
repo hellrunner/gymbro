@@ -95,13 +95,17 @@ function receiveWishes(app, fresh) {
   }
   const { jar, added, opened, done } = wishes.merge(app.store.jar(), fresh);
   // Telegram повторяет ссылку при каждом перезапуске: без новостей с экрана не уводим.
-  if (!added && !opened && !done) {
+  const view = fresh.shown ? "both" : "hidden";
+  // Сам администратор свою настройку хранит у себя, чужую не принимает.
+  const changed = !app.admin && fresh.shown !== null && app.store.profile().jarView !== view;
+  if (changed) app.store.setProfile({ jarView: view });
+  if (!added && !opened && !done && !changed) {
     toast("В банке ничего нового.");
     return;
   }
   app.store.setJar(jar);
   app.router.reset("together", "jar");
-  toast(added ? `Новых желаний в банке: ${added}` : "Банка обновлена.");
+  toast(changed ? (fresh.shown ? "Тексты желаний теперь видны обоим." : "Тексты желаний снова скрыты.") : added ? `Новых желаний в банке: ${added}` : "Банка обновлена.");
 }
 
 // Виды кодов в ссылке: [разобрать, принять].
