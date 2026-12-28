@@ -2,12 +2,14 @@
 
 import { achievements, dateOf, dayOf } from "../activity.js";
 import * as catalog from "../catalog.js";
+import * as wishes from "../jar.js";
 import * as partner from "../partner.js";
 import * as tg from "../tg.js";
 import {
   button, confirmSheet, date, h, icon, iconButton, number, plural, sheet, toast, tons,
 } from "../ui.js";
-import { takeWorkout, unsent } from "./duo.js";
+import { sendMate, takeWorkout, unsent } from "./duo.js";
+import { rewardsReady } from "./jar.js";
 import { badge, rewardIcon } from "./progress.js";
 
 const SEEN = "Партнёр увидит дни и названия тренировок, число подходов, поднятый вес, рост силы, серию и достижения. Вес тела и видео не передаются.";
@@ -46,7 +48,7 @@ function pasteSheet(app) {
     area, problem,
     button("Добавить", () => {
       const code = partner.findCode(area.value);
-      if (!partner.decode(code) && !partner.decodeWorkout(code)) {
+      if (!CODES.some(([read]) => read(code))) {
         problem.textContent = "Не нашёл ссылку GymBro. Скопируй сообщение целиком.";
         return;
       }
@@ -79,16 +81,43 @@ function offer(app, name, suggest) {
   ]);
 }
 
-/** Разбирает код из ссылки: приглашение, свежие данные или предложение тренировки. */
-export function receive(app, code) {
-  if (takeWorkout(app, code)) return;
-  const fresh = partner.decode(code);
-  if (!fresh) {
-    toast("Ссылка повреждена. Попроси прислать ещё раз.");
+const OWN = "Это твоя ссылка. Её должен открыть партнёр.";
+
+/** Желания принимаем только от подключённого партнёра. */
+function receiveWishes(app, fresh) {
+  if (fresh.uid === tg.userId()) {
+    toast(OWN);
     return;
   }
+  if (app.store.partner()?.uid !== fresh.uid) {
+    toast("Сначала подключите друг друга во «Вместе».");
+    return;
+  }
+  const { jar, added, opened, done } = wishes.merge(app.store.jar(), fresh);
+  if (added || opened || done) app.store.setJar(jar);
+  app.router.reset("together", "jar");
+  toast(added ? `Новых желаний в банке: ${added}` : opened || done ? "Банка обновлена." : "В банке ничего нового.");
+}
+
+// Виды кодов в ссылке: [разобрать, принять].
+const CODES = [
+  [wishes.decodeWishes, receiveWishes],
+  [partner.decodeWorkout, takeWorkout],
+  [partner.decode, receivePartner],
+];
+
+export function receive(app, code) {
+  for (const [read, take] of CODES) {
+    const data = read(code);
+    if (data) return take(app, data);
+  }
+  toast("Ссылка повреждена. Попроси прислать ещё раз.");
+}
+
+/** Приглашение, свежие данные или предложение тренировки. */
+function receivePartner(app, fresh) {
   if (fresh.uid === tg.userId()) {
-    toast("Это твоя ссылка. Её должен открыть партнёр.");
+    toast(OWN);
     return;
   }
   const old = app.store.partner();
@@ -107,6 +136,7 @@ export function receive(app, code) {
       button("Не сейчас", close),
       button("Согласиться", () => {
         app.store.setPartner(partner.merge(null, fresh));
+        if (old) app.store.setJar(wishes.dropHer(app.store.jar())); // желания прежнего партнёра
         tg.haptic("success");
         close();
         app.router.reset("together");
@@ -115,6 +145,15 @@ export function receive(app, code) {
 }
 
 // --- экран ---
+
+function jarCard(app) {
+  const count = wishes.waiting(app.store.jar()).length;
+  return h("button", { type: "button", class: "jar-link", onclick: () => app.router.go("jar") },
+    icon("jar"),
+    h("span", null, h("b", null, "Банка желаний"), h("small", null, `Желаний в банке: ${count}`),
+      rewardsReady(app).length > 0 && h("strong", null, "Можно открыть!")),
+    icon("next"));
+}
 
 function empty(app) {
   return [
@@ -152,7 +191,8 @@ function hero(me, her) {
     h("p", { class: "note" }, `Лучшая: ${best}. За ${WINDOW} дней вместе: ${recent}.`));
 }
 
-function daySheet(day, me, her) {
+function daySheet(app, day, me, her) {
+  const mate = app.store.mateWorkouts().filter((w) => dayOf(new Date(w.s * 1000)) === day);
   const line = (name, who, found) => h("li", { class: who },
     h("b", null, name),
     h("span", null, found ? partner.trainingTitle(found[1], found[2]) : "Нет тренировки",
@@ -160,10 +200,11 @@ function daySheet(day, me, her) {
   const on = (data) => data.days.find((d) => d[0] === day);
   sheet(dateOf(day).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }), () => [
     h("ul", { class: "who-list" }, line("Я", "me", on(me)), line(her.name, "her", on(her))),
+    mate.map((w) => button(w.sent ? "Отправить подходы партнёра ещё раз" : "Отправить подходы партнёра", () => sendMate(app, w))),
   ]);
 }
 
-function calendar(me, her, params) {
+function calendar(app, me, her, params) {
   const box = h("section", { class: "calendar pair" });
   const now = new Date();
   const mineDays = new Set(me.days.map((d) => d[0]));
@@ -183,7 +224,7 @@ function calendar(me, her, params) {
       if (!who.length) return h("li", { class: today }, cell);
       const label = who.length > 1 ? "вместе" : who[0] === "me" ? "я" : her.name;
       return h("li", { class: `done ${today} ${who.length > 1 ? "both" : ""}` },
-        h("button", { type: "button", "aria-label": `${i + 1}, ${label}`, onclick: () => daySheet(day, me, her) }, cell));
+        h("button", { type: "button", "aria-label": `${i + 1}, ${label}`, onclick: () => daySheet(app, day, me, her) }, cell));
     });
     box.replaceChildren(
       h("header", null, iconButton("back", "Предыдущий месяц", () => draw(shift - 1)), h("h2", { "aria-live": "polite" }, title), forward),
@@ -275,16 +316,17 @@ export function together(app, params) {
   const her = app.store.partner();
   const top = h("header", { class: "top" }, h("h1", null, "Вместе"),
     her && iconButton("paste", "Вставить сообщение партнёра", () => pasteSheet(app)));
-  if (!her) return { el: h("div", { class: "screen" }, top, empty(app)), nav: "together" };
+  if (!her) return { el: h("div", { class: "screen" }, top, empty(app), jarCard(app)), nav: "together" };
   const me = partner.mine(app.store);
   const leave = async () => {
     if (!(await confirmSheet("Отключить партнёра?", `Данные партнёра удалятся у тебя. То, что уже отправлено, останется у партнёра.`, "Отключить"))) return;
     app.store.setPartner(null);
     app.store.forgetMate();
+    app.store.setJar(wishes.dropHer(app.store.jar()));
     app.router.refresh();
   };
   const el = h("div", { class: "screen" }, top,
-    unsent(app), exchange(app, her), news(her), hero(me, her), calendar(me, her, params), next(app, her),
+    unsent(app), exchange(app, her), news(her), hero(me, her), jarCard(app), calendar(app, me, her, params), next(app, her),
     compare(me, her), badges(me, her), button("Отключить партнёра", leave, "text"));
   return { el, nav: "together" };
 }

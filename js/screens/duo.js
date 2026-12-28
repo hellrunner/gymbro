@@ -159,18 +159,16 @@ export function unsent(app) {
 // --- приём ---
 
 /** Мои подходы, записанные на телефоне партнёра. */
-export function takeWorkout(app, code) {
-  const data = partner.decodeWorkout(code);
-  if (!data) return false;
+export function takeWorkout(app, data) {
   const { store } = app;
   const { workout, name } = data;
   if (data.uid === tg.userId()) {
     toast("Это твоя ссылка. Её должен открыть партнёр.");
-    return true;
+    return;
   }
   if (store.used(workout.s)) {
     toast("Эта тренировка уже есть в истории.");
-    return true;
+    return;
   }
   const sameDay = store.workouts().some((w) => dayOf(new Date(w.s * 1000)) === dayOf(new Date(workout.s * 1000)));
   sheet("Тренировка вдвоём", (close) => [
@@ -192,5 +190,4 @@ export function takeWorkout(app, code) {
         toast("Добавил в историю");
       }, "primary")),
   ]);
-  return true;
 }

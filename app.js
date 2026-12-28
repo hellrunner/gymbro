@@ -10,6 +10,7 @@ import { analyze, camera, live, result } from "./js/screens/camera.js";
 import { exerciseScreen } from "./js/screens/exercise.js";
 import { exercises } from "./js/screens/exercises.js";
 import { home } from "./js/screens/home.js";
+import { jar } from "./js/screens/jar.js";
 import { programDay, programScreen } from "./js/screens/program.js";
 import { progress } from "./js/screens/progress.js";
 import { session } from "./js/screens/session.js";
@@ -19,7 +20,7 @@ import { summary, workout } from "./js/screens/workout.js";
 
 const screens = {
   home, workout, summary, exercises, exercise: exerciseScreen, progress, session,
-  settings, camera, live, analyze, result, together, program: programScreen, programDay,
+  settings, camera, live, analyze, result, together, program: programScreen, programDay, jar,
 };
 const TABS = [["home", "Сегодня", "today"], ["exercises", "Упражнения", "list"],
   ["camera", "Камера", "camera"], ["progress", "Прогресс", "chart"], ["together", "Вместе", "together"]];

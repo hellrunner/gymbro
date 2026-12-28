@@ -415,6 +415,7 @@ export function summary(app, { summary: data, mate }) {
     h("div", { class: "dock" },
       // После тренировки вдвоём одна ссылка несёт и её подходы, и мой день.
       her && !mate && button(`Отправить: ${her.name}`, () => sendSummary(app, data), "big"),
+      data.rewards?.length ? button("Открыть банку желаний", () => app.router.go("jar"), "big") : null,
       button("На главную", () => app.router.reset("home"), "primary big")));
   return { el, nav: null, back: true };
 }

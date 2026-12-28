@@ -17,12 +17,12 @@ const clean = (text) => String(text ?? "").replace(/[|\p{Cc}]/gu, "").trim();
 const b36 = (n) => Math.max(0, Math.round(n)).toString(36);
 const from36 = (text) => (/^[0-9a-z]{1,8}$/.test(text) ? parseInt(text, 36) : NaN);
 
-function pack(text) {
+export function pack(text) {
   const bytes = new TextEncoder().encode(text);
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-function unpack(code) {
+export function unpack(code) {
   const binary = atob(code.replaceAll("-", "+").replaceAll("_", "/"));
   return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
 }
