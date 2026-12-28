@@ -7,6 +7,7 @@ import * as tg from "../tg.js";
 import {
   button, confirmSheet, date, h, icon, iconButton, number, plural, sheet, toast, tons,
 } from "../ui.js";
+import { takeWorkout, unsent } from "./duo.js";
 import { badge, rewardIcon } from "./progress.js";
 
 const SEEN = "Партнёр увидит дни и названия тренировок, число подходов, поднятый вес, рост силы, серию и достижения. Вес тела и видео не передаются.";
@@ -45,7 +46,7 @@ function pasteSheet(app) {
     area, problem,
     button("Добавить", () => {
       const code = partner.findCode(area.value);
-      if (!partner.decode(code)) {
+      if (!partner.decode(code) && !partner.decodeWorkout(code)) {
         problem.textContent = "Не нашёл ссылку GymBro. Скопируй сообщение целиком.";
         return;
       }
@@ -80,6 +81,7 @@ function offer(app, name, suggest) {
 
 /** Разбирает код из ссылки: приглашение, свежие данные или предложение тренировки. */
 export function receive(app, code) {
+  if (takeWorkout(app, code)) return;
   const fresh = partner.decode(code);
   if (!fresh) {
     toast("Ссылка повреждена. Попроси прислать ещё раз.");
@@ -116,6 +118,7 @@ export function receive(app, code) {
 
 function empty(app) {
   return [
+    unsent(app),
     h("p", null, "Общий календарь, тренировки друг друга, серия и достижения на двоих."),
     h("p", { class: "note" }, SEEN),
     button("Пригласить", () => invite(app), "primary big"),
@@ -277,10 +280,11 @@ export function together(app, params) {
   const leave = async () => {
     if (!(await confirmSheet("Отключить партнёра?", `Данные партнёра удалятся у тебя. То, что уже отправлено, останется у партнёра.`, "Отключить"))) return;
     app.store.setPartner(null);
+    app.store.forgetMate();
     app.router.refresh();
   };
   const el = h("div", { class: "screen" }, top,
-    exchange(app, her), news(her), hero(me, her), calendar(me, her, params), next(app, her),
+    unsent(app), exchange(app, her), news(her), hero(me, her), calendar(me, her, params), next(app, her),
     compare(me, her), badges(me, her), button("Отключить партнёра", leave, "text"));
   return { el, nav: "together" };
 }

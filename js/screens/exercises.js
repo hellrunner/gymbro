@@ -2,7 +2,7 @@
 
 import * as catalog from "../catalog.js";
 import { h, icon, thumb } from "../ui.js";
-import * as flow from "../workout.js";
+import * as duo from "../duo.js";
 
 /** Поле поиска, фильтры и список. onPick получает id. */
 export function picker(app, onPick, state = { query: "", group: "" }) {
@@ -52,7 +52,7 @@ export function exercises(app, params) {
   const pick = params.pick && app.store.active();
   const open = (id) => {
     if (!pick) return app.router.go("exercise", { id });
-    flow.addExercise(app.store, id);
+    duo.addExercise(app.store, id);
     app.router.back();
   };
   const el = h("div", { class: "screen" },

@@ -117,6 +117,73 @@ export function decode(code) {
   };
 }
 
+// --- тренировка вдвоём: подходы партнёра с моего телефона ---
+
+const packSet = ([weight, reps, timed]) => `${weight ? b36(weight * 100) : ""}.${b36(reps)}${timed ? "!" : ""}`;
+
+/** Код с подходами партнёра и моей строкой для общего календаря. mine - [день, программа, день программы, подходы, кг]. */
+export function encodeWorkout({ uid, name, at, workout, mine: row }) {
+  const known = trainingTitle(workout.p, workout.d) === workout.t && !workout.p.startsWith("c_");
+  const list = workout.x.map(([id, sets]) => {
+    const runs = [];
+    for (const set of sets.map(packSet)) {
+      if (runs.at(-1)?.[0] === set) runs.at(-1)[1] += 1;
+      else runs.push([set, 1]);
+    }
+    return `${id}:${runs.map(([set, n]) => (n > 1 ? `${set}*${n}` : set)).join(",")}`;
+  }).join(";");
+  return pack([
+    "2", clean(uid), [...clean(name)].slice(0, NAME).join(""), b36(at / 1000),
+    workout.p, workout.d, known ? "" : [...clean(workout.t)].slice(0, NAME).join(""),
+    b36(workout.s), b36(workout.e - workout.s), row ? `${b36(row[3])}.${b36(row[4] / 10)}` : "", list,
+  ].join("|"));
+}
+
+/** Тренировка из кода или null. Проверяем всё: ссылку мог собрать кто угодно. */
+export function decodeWorkout(code) {
+  let parts;
+  try {
+    parts = unpack(code).split("|");
+  } catch {
+    return null;
+  }
+  const [version, uid, name, time, p, d, title, start, length, row, list] = parts;
+  if (version !== "2" || parts.length !== 11 || !/^\d{1,20}$/.test(uid)) return null;
+  if (!/^[\w-]{1,20}$/.test(p) || !/^[\w-]{1,20}$/.test(d)) return null;
+  const at = from36(time) * 1000;
+  const s = from36(start);
+  const seconds = from36(length);
+  const limit = Date.now() / 1000 + 86_400;
+  if (!(at <= limit * 1000) || !(s > 1_600_000_000 && s <= limit) || !(seconds <= 86_400)) return null;
+  const x = [];
+  for (const group of list.split(";")) {
+    const [id, text = ""] = group.split(":");
+    if (!catalog.exercise(id).group) return null;
+    const sets = [];
+    for (const run of text.split(",")) {
+      const [, weight, reps, timed, times] = /^([0-9a-z]*)\.([0-9a-z]+)(!?)(?:\*(\d{1,2}))?$/.exec(run) ?? [];
+      const set = [weight ? from36(weight) / 100 : null, from36(reps ?? ""), timed ? 1 : 0];
+      if (!(set[0] <= 1000) || !(set[1] > 0 && set[1] <= 7200)) return null;
+      for (let i = 0; i < Number(times ?? 1); i += 1) sets.push([...set]);
+    }
+    if (!sets.length || sets.length > 50) return null;
+    x.push([id, sets]);
+  }
+  if (x.length > 40) return null;
+  const [sets, tens] = row.split(".").map(from36);
+  return {
+    uid, at, name: [...clean(name)].slice(0, NAME).join("") || "Партнёр",
+    workout: { v: 1, p, d, t: title || trainingTitle(p, d), s, e: s + seconds, x },
+    mine: sets > 0 && tens >= 0 ? [dayOf(new Date(s * 1000)), catalog.program(p)?.id ?? null, d, sets, tens * 10] : null,
+  };
+}
+
+/** Дописывает день, если его ещё нет: были вместе, новость не нужна. */
+export function addDay(data, day) {
+  if (data.days.some((d) => d[0] === day[0])) return data;
+  return { ...data, days: [...data.days, day].sort((a, b) => a[0] - b[0]) };
+}
+
 /** Серия по дням: те же правила, что у своих тренировок. */
 export function daysStreak(days, today = new Date()) {
   return streak(days.map(([day]) => ({ s: day * 86_400 + 43_200 + new Date().getTimezoneOffset() * 60 })), today);
@@ -129,7 +196,11 @@ export const rewardWords = (kinds) => kinds.map((k) => REWARD[k]).join(" и ");
 export function merge(old, { suggest: _, ...fresh }) {
   const days = new Map((old?.days ?? []).map((d) => [d[0], d]));
   const seen = new Set(days.keys());
-  fresh.days.forEach((d) => days.set(d[0], d));
+  fresh.days.forEach((d) => {
+    // Тренировку вдвоём партнёр мог сделать по моей программе: её название знаю только я.
+    const was = days.get(d[0]);
+    days.set(d[0], d[1] || !was ? d : [d[0], was[1], was[2], d[3], d[4]]);
+  });
   const all = [...days.values()].sort((a, b) => a[0] - b[0]).slice(-KEEP_DAYS);
   const news = [];
   if (old) {

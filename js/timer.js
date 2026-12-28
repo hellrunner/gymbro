@@ -85,6 +85,8 @@ export function createTimer({ storage, key, onAlarm, onChange }) {
 
   return {
     view,
+    snapshot: () => state,
+    resume: (saved) => set(saved),
     refresh: () => (state ? run() : onChange(null)),
     start: (seconds) => set({ end: Date.now() + seconds * 1000, total: seconds }),
     add(seconds) {

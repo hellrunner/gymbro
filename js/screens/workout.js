@@ -9,7 +9,9 @@ import {
   button, clock, confirmSheet, date, gif, h, iconButton, icon, number, plural, setLabel,
   sheet, stepper, thumb, toast, tons,
 } from "../ui.js";
+import * as duo from "../duo.js";
 import * as flow from "../workout.js";
+import { finishSheet, mateResult, turns } from "./duo.js";
 import { sendSummary } from "./together.js";
 
 const WEIGHT_STEP = 2.5;
@@ -107,7 +109,8 @@ function adviceBox(app, tip, ex, draft) {
 }
 
 function editSet(app, pos, index) {
-  const workout = app.store.active();
+  const store = duo.current(app.store);
+  const workout = store.active();
   const item = workout.items[pos];
   const [weight, reps, timed] = item.done[index];
   const draft = { weight, reps };
@@ -118,12 +121,12 @@ function editSet(app, pos, index) {
       fields.plates,
       h("div", { class: "row" },
         button("Удалить", () => {
-          flow.removeSet(app.store, pos, index);
+          flow.removeSet(store, pos, index);
           close();
           app.router.refresh();
         }, "danger"),
         button("Сохранить", () => {
-          flow.editSet(app.store, pos, index, draft.weight, draft.reps);
+          flow.editSet(store, pos, index, draft.weight, draft.reps);
           close();
           app.router.refresh();
         }, "primary")),
@@ -140,7 +143,7 @@ function technique(ex) {
 }
 
 function swapSheet(app, pos) {
-  const workout = app.store.active();
+  const workout = duo.current(app.store).active();
   const home = flow.atHome(workout);
   const choices = flow.alternatives(workout.items[pos], home);
   sheet(home ? "Чем заменить?" : "Тренажёр занят?", (close) => [
@@ -150,7 +153,7 @@ function swapSheet(app, pos) {
         return h("li", null, h("button", {
           type: "button",
           onclick: () => {
-            flow.swap(app.store, pos, id);
+            duo.swap(app.store, pos, id);
             tg.haptic("success");
             close();
             app.router.refresh();
@@ -163,13 +166,13 @@ function swapSheet(app, pos) {
 }
 
 function jumpList(app) {
-  const workout = app.store.active();
+  const workout = duo.current(app.store).active();
   sheet("Упражнения дня", (close) => [
     h("ul", { class: "choices" }, workout.items.map((item, pos) => {
       const ex = catalog.exercise(item.ex);
       return h("li", null, h("button", {
         type: "button", "aria-current": pos === workout.pos ? "step" : null,
-        onclick: () => { flow.goTo(app.store, pos); close(); app.router.refresh(); },
+        onclick: () => { duo.goTo(app.store, pos); close(); app.router.refresh(); },
       }, thumb(ex), h("span", null, ex.name, h("small", null, `${item.done.length} из ${item.sets}`))));
     })),
     button("Добавить упражнение", () => { close(); app.router.go("exercises", { pick: true }); }),
@@ -179,38 +182,51 @@ function jumpList(app) {
 // --- действия ---
 
 function log(app, draft) {
-  const { pos } = app.store.active();
-  const workout = flow.logSet(app.store, pos, draft.weight, draft.reps);
+  const store = duo.current(app.store);
+  const pair = duo.running(app.store);
+  const { pos } = store.active();
+  const workout = flow.logSet(store, pos, draft.weight, draft.reps);
   const index = workout.items[pos].done.length - 1;
   tg.haptic("success");
   if (app.store.profile().restTimer && flow.needsRest(workout, pos)) app.timer.start(workout.items[pos].rest);
   else app.timer.stop();
+  const record = flow.isRecord(workout, pos, index, store.workouts());
+  const passed = pair && duo.passTurn(app.store, app.timer);
   app.router.refresh();
-  const record = flow.isRecord(workout, pos, index, app.store.workouts());
-  toast(`${record ? "Рекорд!" : "Записал"} ${setLabel(workout.items[pos].done[index])}`, {
+  const names = pair?.who === "her" ? [pair.name, "ты"] : ["Ты", pair?.name];
+  const done = `${record ? "Рекорд!" : "Записал"} ${setLabel(workout.items[pos].done[index])}`;
+  toast(pair ? `${names[0]}: ${setLabel(workout.items[pos].done[index])}${record ? ", рекорд!" : ""}${passed ? `. Теперь ${names[1]}` : ""}` : done, {
     action: "Отменить",
     onAction: () => {
-      flow.removeSet(app.store, pos, index);
+      if (pair) duo.turn(app.store, app.timer, pair.who);
+      flow.removeSet(store, pos, index);
       app.timer.stop();
       app.router.refresh();
     },
   });
 }
 
+function showSummary(app, summary, mate = null) {
+  app.timer.stop();
+  app.drafts.clear();
+  if (summary || mate) {
+    tg.haptic("success");
+    app.router.reset("home", { name: "summary", params: { summary, mate } });
+  } else app.router.reset("home");
+}
+
 async function finish(app) {
+  if (duo.running(app.store)) {
+    finishSheet(app, (mate) => showSummary(app, flow.finish(app.store), mate));
+    return;
+  }
   const workout = app.store.active();
   if (!flow.setCount(workout)) {
     if (!(await confirmSheet("Закончить?", "Подходов нет, тренировку не сохраняю.", "Закончить"))) return;
   } else if (!flow.isComplete(workout)) {
     if (!(await confirmSheet("Закончить?", "Сделано не всё. Всё равно закончить?", "Да, закончить"))) return;
   }
-  const summary = flow.finish(app.store);
-  app.timer.stop();
-  app.drafts.clear();
-  if (summary) {
-    tg.haptic("success");
-    app.router.reset("home", { name: "summary", params: { summary } });
-  } else app.router.reset("home");
+  showSummary(app, flow.finish(app.store));
 }
 
 /** Свайп влево и вправо листает упражнения. */
@@ -248,7 +264,9 @@ function keepAwake(app) {
 }
 
 export function workout(app) {
-  const active = app.store.active();
+  const store = duo.current(app.store);
+  const pair = duo.running(app.store);
+  const active = store.active();
   if (!active) {
     return {
       el: h("div", { class: "screen" },
@@ -262,10 +280,10 @@ export function workout(app) {
   const item = active.items[pos];
   const ex = catalog.exercise(item.ex);
   const timed = flow.isTimedItem(item);
-  const workouts = app.store.workouts();
+  const workouts = store.workouts();
   const bar = app.store.profile().bar;
 
-  const key = `${active.id}:${pos}:${item.ex}:${item.done.length}`;
+  const key = `${pair?.who ?? "me"}:${active.id}:${pos}:${item.ex}:${item.done.length}`;
   if (!app.drafts.has(key)) app.drafts.set(key, flow.suggestion(active, pos, workouts, bar));
   const draft = app.drafts.get(key);
   if (app.prefill?.ex === item.ex) {
@@ -276,7 +294,15 @@ export function workout(app) {
   const move = (delta) => {
     const next = pos + delta;
     if (next < 0 || next >= active.items.length) return;
-    flow.goTo(app.store, next);
+    duo.goTo(app.store, next);
+    tg.haptic("select");
+    app.router.refresh();
+    document.getElementById("screen").scrollTop = 0;
+  };
+  // Новое общее упражнение снова начинаю я.
+  const forward = () => {
+    if (pair?.same) duo.turn(app.store, app.timer, "me");
+    duo.goTo(app.store, pos + 1);
     tg.haptic("select");
     app.router.refresh();
     document.getElementById("screen").scrollTop = 0;
@@ -305,7 +331,7 @@ export function workout(app) {
         h("li", { class: "chip todo", "aria-hidden": "true" })))),
     h("p", { class: "last-time" }, last
       ? `Прошлый раз, ${date(last.workout.e, { day: "numeric", month: "short" })}: ${last.sets.map(setLabel).join(", ")}`
-      : "Ещё не делал это упражнение"),
+      : pair?.who === "her" ? "На этом телефоне ещё нет прошлых подходов" : "Ещё не делал это упражнение"),
     tip && adviceBox(app, tip, ex, draft),
     h("div", { class: "tools" },
       h("button", { type: "button", onclick: () => technique(ex) }, icon("info"), "Техника"),
@@ -315,7 +341,8 @@ export function workout(app) {
   swipeable(main, move);
 
   const next = complete && pos < active.items.length - 1;
-  const logButton = button("Записать подход", () => log(app, draft), next ? "big" : "primary big");
+  const logButton = button(pair ? `Записать: ${pair.who === "her" ? pair.name : "я"}` : "Записать подход", () => log(app, draft),
+    `${next ? "big" : "primary big"} ${pair?.who === "her" ? "her" : ""}`);
   const dock = h("div", { class: "dock panel" },
     fields.plates,
     fields.rows,
@@ -324,8 +351,8 @@ export function workout(app) {
       app.router.refresh();
     }), ""),
     logButton,
-    next && button("Следующее упражнение", () => move(1), "primary big"),
-    complete && flow.isComplete(active) && button("Завершить тренировку", () => finish(app), "primary big"));
+    next && button("Следующее упражнение", forward, "primary big"),
+    complete && flow.isComplete(active) && (!pair || (flow.isComplete(app.store.active()) && flow.isComplete(pair.her))) && button("Завершить тренировку", () => finish(app), "primary big"));
 
   const segments = active.items.map((it, i) =>
     h("i", { class: `${it.done.length >= it.sets ? "full" : it.done.length ? "part" : ""} ${i === pos ? "here" : ""}` }));
@@ -337,6 +364,7 @@ export function workout(app) {
         h("span", null, `${pos + 1} из ${active.items.length}`), h("span", { class: "segments" }, segments)),
       iconButton("next", "Следующее упражнение", () => move(1), pos === active.items.length - 1 ? "off" : ""),
       button("Финиш", () => finish(app), "small")),
+    pair && turns(app, pair),
     main,
     dock);
   return { el, nav: null, back: true };
@@ -351,7 +379,16 @@ const RECORD = {
 /** Только слово в нужной форме, без числа. */
 const word = (n, ...forms) => plural(n, ...forms).split(" ")[1];
 
-export function summary(app, { summary: data }) {
+export function summary(app, { summary: data, mate }) {
+  if (!data) {
+    return {
+      el: h("div", { class: "screen" },
+        h("header", { class: "top" }, h("h1", null, "Готово")),
+        mateResult(app, mate, RECORD),
+        h("div", { class: "dock" }, button("На главную", () => app.router.reset("home"), "primary big"))),
+      nav: null, back: true,
+    };
+  }
   const stat = (value, label) => h("div", null, h("b", null, value), h("span", null, label));
   const her = app.store.partner();
   const el = h("div", { class: "screen" },
@@ -374,8 +411,10 @@ export function summary(app, { summary: data }) {
         h("ul", { class: "records" }, data.records.map((r) =>
           h("li", null, h("span", null, catalog.exercise(r.exId).name), h("b", null, RECORD[r.kind](r)))))]
       : h("p", { class: "note" }, "Без рекордов, но работа засчитана."),
+    mate && mateResult(app, mate, RECORD),
     h("div", { class: "dock" },
-      her && button(`Отправить: ${her.name}`, () => sendSummary(app, data), "big"),
+      // После тренировки вдвоём одна ссылка несёт и её подходы, и мой день.
+      her && !mate && button(`Отправить: ${her.name}`, () => sendSummary(app, data), "big"),
       button("На главную", () => app.router.reset("home"), "primary big")));
   return { el, nav: null, back: true };
 }

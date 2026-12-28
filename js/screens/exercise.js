@@ -3,7 +3,7 @@
 import * as catalog from "../catalog.js";
 import { bestE1rm, bestReps, bestWeighted, historyOf } from "../records.js";
 import { button, date, gif, h, icon, number, setLabel, thumb } from "../ui.js";
-import * as flow from "../workout.js";
+import * as duo from "../duo.js";
 import { exerciseChart } from "../charts.js";
 
 function records(history) {
@@ -38,7 +38,7 @@ export function exerciseScreen(app, { id }) {
       h("dt", null, "Инвентарь"), h("dd", null, ex.equipment)),
     h("div", { class: "row" },
       app.store.active() && button("В тренировку", () => {
-        flow.addExercise(app.store, id);
+        duo.addExercise(app.store, id);
         app.router.reset("home", "workout");
       }, "primary"),
       button("Проверить технику", () => app.router.go("camera", { ex: id }))),

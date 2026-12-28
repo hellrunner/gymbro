@@ -4,7 +4,7 @@
 import * as catalog from "../catalog.js";
 import * as tg from "../tg.js";
 import { button, h, icon, iconButton, sheet, thumb } from "../ui.js";
-import * as flow from "../workout.js";
+import * as duo from "../duo.js";
 import { picker } from "./exercises.js";
 
 const loadForm = () => import("../form/live.js");
@@ -24,7 +24,7 @@ function videoInput(app, exId, label, kind) {
 }
 
 export function camera(app, params) {
-  const active = app.store.active();
+  const active = duo.current(app.store).active();
   const exId = params.ex ?? active?.items[active.pos]?.ex ?? null;
   const ex = exId && catalog.exercise(exId);
   const choose = () => sheet("Какое упражнение?", (close) =>
@@ -149,7 +149,8 @@ export function live(app, { ex: exId }) {
 function finishCheck(app, exId, result) {
   app.setResult(result);
   // Пустой разбор («не вижу тебя») в историю не нужен.
-  if (result.reps || result.good.length || result.issues.length) {
+  // Снимали второго: его разбор в мою историю не идёт.
+  if (!duo.isHer(app.store) && (result.reps || result.good.length || result.issues.length)) {
     app.store.addForm(exId, {
       t: Math.floor(Date.now() / 1000), reps: result.reps, summary: result.summary,
       good: result.good, issues: result.issues.map(({ title, fix }) => ({ title, fix })), next: result.next,
@@ -201,7 +202,7 @@ export function result(app, { ex: exId }) {
     };
   }
   const record = () => {
-    flow.addExercise(app.store, exId);
+    duo.addExercise(app.store, exId);
     if (data.reps) app.prefill = { ex: exId, reps: data.reps };
     app.router.reset("home", "workout");
   };

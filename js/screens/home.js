@@ -4,7 +4,9 @@ import * as catalog from "../catalog.js";
 import { setsOf, weekStart } from "../records.js";
 import * as tg from "../tg.js";
 import { button, date, h, iconButton, plural, segmented, sheet, thumb } from "../ui.js";
+import * as duo from "../duo.js";
 import * as flow from "../workout.js";
+import { duoSheet } from "./duo.js";
 
 /** Выбор программы: и при знакомстве, и из настроек. */
 export function programList(audience, activeId, onPick) {
@@ -106,10 +108,19 @@ export function home(app, params) {
     app.router.go("workout");
   };
 
+  const pair = duo.running(app.store);
+  const startPair = () => duoSheet(app, (name, plan) => {
+    if (!active) flow.start(app.store, program, day);
+    duo.join(app.store, name, plan);
+    tg.haptic("tap");
+    app.router.go("workout");
+  });
+
   const body = active
     ? [
       h("h2", { class: "day" }, active.t),
       h("p", { class: "sub" }, `Идёт тренировка, ${plural(flow.setCount(active), "подход", "подхода", "подходов")}`),
+      pair && h("p", { class: "note" }, `Вдвоём: ${pair.name}, ${plural(flow.setCount(pair.her), "подход", "подхода", "подходов")}`),
       muscleTags(active.items),
       planRows(active.items),
     ]
@@ -131,6 +142,7 @@ export function home(app, params) {
     body,
     lastWorkout(app, workouts),
     h("div", { class: "dock" },
+      !pair && button(active ? "Подключить партнёра" : "Начать вдвоём", startPair),
       active
         ? button("Продолжить тренировку", () => app.router.go("workout"), "primary big")
         : button("Начать", start, "primary big")));

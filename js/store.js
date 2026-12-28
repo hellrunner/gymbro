@@ -8,7 +8,7 @@ export const LIMIT = 4096;
 const WIPE = "wipe";
 const DIRTY = "~dirty";
 const CHUNK = /^(.+)__(\d+)$/;
-const DATA_KEY = /^(profile|active|fav|weight|partner|pick|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
+const DATA_KEY = /^(profile|active|fav|weight|partner|pick|duo|wipe|w_\d+|p_\d+|f_[A-Za-z0-9-]+)$/;
 const BATCH = 50;
 const MAX_DELAY = 60_000;
 
@@ -29,8 +29,9 @@ const isWorkout = (v) =>
 /** Значение целое и нужной формы. Битое пропускаем, а не падаем на нём. */
 function valid(key, value) {
   if (!value) return false;
-  if (key.startsWith("w_")) return value.del === 1 || isWorkout(value);
+  if (/^[wp]_/.test(key)) return value.del === 1 || isWorkout(value);
   if (key === "active") return value.w === null || Array.isArray(value.w?.items);
+  if (key === "duo") return value.w === null || Array.isArray(value.w?.her?.items);
   if (key === "fav") return Array.isArray(value.ids);
   if (key === "weight") {
     return Array.isArray(value.items) &&
@@ -229,7 +230,12 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
     if (changed) emit("merge");
   }
 
-  const workoutKeys = () => dataKeys().filter((k) => k.startsWith("w_"));
+  const listWorkouts = (letter) => dataKeys()
+    .filter((k) => k.startsWith(`${letter}_`))
+    .map((k) => [k, read(k)])
+    .filter(([, v]) => v && !v.del)
+    .map(([k, v]) => ({ ...v, id: Number(k.slice(2)) }))
+    .sort((a, b) => a.e - b.e);
 
   return {
     onChange(fn) {
@@ -283,17 +289,32 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
     },
 
     workouts() {
-      return workoutKeys()
-        .map((k) => [k, read(k)])
-        .filter(([, v]) => v && !v.del)
-        .map(([k, v]) => ({ ...v, id: Number(k.slice(2)) }))
-        .sort((a, b) => a.e - b.e);
+      return listWorkouts("w");
     },
     saveWorkout({ id, ...workout }) {
       write(`w_${id}`, workout);
     },
     deleteWorkout(id) {
       write(`w_${id}`, { v: 1, del: 1 });
+    },
+
+    /** Идущая тренировка второго человека на этом телефоне: см. duo.js. */
+    duo() {
+      return read("duo")?.w ?? null;
+    },
+    setDuo(duo) {
+      write("duo", { v: 1, w: duo });
+    },
+    /** Законченные тренировки второго: по ним его веса, отсюда же их отправляют. sent - уже отправлена. */
+    mateWorkouts() {
+      return listWorkouts("p");
+    },
+    saveMateWorkout({ id, ...workout }) {
+      write(`p_${id}`, workout);
+    },
+    usedMate: (id) => raw(`p_${id}`) !== null,
+    forgetMate() {
+      for (const { id } of listWorkouts("p")) write(`p_${id}`, { v: 1, del: 1 });
     },
 
     favorites() {
