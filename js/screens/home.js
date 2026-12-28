@@ -9,19 +9,32 @@ import * as flow from "../workout.js";
 import { duoSheet } from "./duo.js";
 
 /** Выбор программы: и при знакомстве, и из настроек. */
-export function programList(audience, activeId, onPick) {
-  return [["gym", "В зале"], ["home", "Дома"]].map(([place, title]) => [
+export function programList(audience, activeId, onPick, { own = catalog.ownPrograms(), onEdit } = {}) {
+  const size = (p) => [
+    plural(p.days.length, "день", "дня", "дней"),
+    plural(p.days.reduce((n, d) => n + d.items.length, 0), "упражнение", "упражнения", "упражнений"),
+  ].join(", ");
+  const mine = own.length ? [
+    h("h2", null, "Свои"),
+    h("ul", { class: "programs" }, own.map((p) =>
+      h("li", { class: "own-program" },
+        h("button", { type: "button", "aria-pressed": String(p.id === activeId), onclick: () => onPick(p) },
+          h("b", null, p.title), h("span", null, size(p))),
+        onEdit && button("Изменить", () => onEdit(p), "small own-edit", { "aria-label": `Изменить: ${p.title}` })))),
+  ] : [];
+  return [mine, ...[["gym", "В зале"], ["home", "Дома"]].map(([place, title]) => [
     h("h2", null, title),
     h("ul", { class: "programs" }, catalog.programsFor(audience, place).map((p) =>
       h("li", null, h("button", { type: "button", "aria-pressed": String(p.id === activeId), onclick: () => onPick(p) },
         h("b", null, p.title), h("span", null, p.description))))),
-  ]);
+  ])];
 }
 
 function onboarding(app) {
   const { audience } = app.store.profile();
   const pick = (program) => {
-    app.store.setProfile({ audience: program.audience, programId: program.id, onboarded: true });
+    const { audience: whose, id } = program; // у своей программы аудитории нет
+    app.store.setProfile({ ...(whose && { audience: whose }), programId: id, onboarded: true });
     tg.haptic("success");
     app.router.reset("home");
     app.checkInbox();

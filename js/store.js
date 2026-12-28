@@ -8,7 +8,7 @@ export const LIMIT = 4096;
 const WIPE = "wipe";
 const DIRTY = "~dirty";
 const CHUNK = /^(.+)__(\d+)$/;
-const DATA_KEY = /^(profile|active|fav|weight|partner|pick|duo|wipe|w_\d+|p_\d+|f_[A-Za-z0-9-]+)$/;
+const DATA_KEY = /^(profile|active|fav|weight|partner|pick|duo|wipe|c_\d+|w_\d+|p_\d+|f_[A-Za-z0-9-]+)$/;
 const BATCH = 50;
 const MAX_DELAY = 60_000;
 
@@ -26,10 +26,17 @@ const isWorkout = (v) =>
   v.x.every((g) => Array.isArray(g) && typeof g[0] === "string" && Array.isArray(g[1]) &&
     g[1].every((s) => Array.isArray(s) && typeof s[1] === "number"));
 
+const isProgram = (v) =>
+  v && typeof v.title === "string" && (v.place === "gym" || v.place === "home") && Array.isArray(v.days) &&
+  v.days.every((d) => typeof d?.id === "string" && typeof d.title === "string" && Array.isArray(d.items) &&
+    d.items.every((i) => typeof i?.exercise_id === "string" && Number.isInteger(i.sets) &&
+      typeof i.reps === "string" && typeof i.rest_sec === "number"));
+
 /** Значение целое и нужной формы. Битое пропускаем, а не падаем на нём. */
 function valid(key, value) {
   if (!value) return false;
   if (/^[wp]_/.test(key)) return value.del === 1 || isWorkout(value);
+  if (key.startsWith("c_")) return value.del === 1 || isProgram(value);
   if (key === "active") return value.w === null || Array.isArray(value.w?.items);
   if (key === "duo") return value.w === null || Array.isArray(value.w?.her?.items);
   if (key === "fav") return Array.isArray(value.ids);
@@ -317,6 +324,27 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       for (const { id } of listWorkouts("p")) write(`p_${id}`, { v: 1, del: 1 });
     },
 
+    /** Свои программы, старые первыми. */
+    programs() {
+      return dataKeys().filter((k) => k.startsWith("c_"))
+        .sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)))
+        .map((id) => [id, read(id)])
+        .filter(([, v]) => v && !v.del)
+        .map(([id, { title, place, days }]) => ({ id, title, place, days }));
+    },
+    /** Свободный номер новой программы: удалённые тоже заняты. */
+    newProgramId() {
+      let at = Math.floor(now() / 1000);
+      while (raw(`c_${at}`) !== null) at += 1;
+      return `c_${at}`;
+    },
+    saveProgram({ id, title, place, days }) {
+      write(id, { v: 1, title, place, days });
+    },
+    deleteProgram(id) {
+      write(id, { v: 1, del: 1 });
+    },
+
     favorites() {
       return read("fav")?.ids ?? [];
     },
@@ -379,6 +407,7 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       return {
         app: "gymbro", v: 1, exported: new Date(now()).toISOString(),
         profile, fav: this.favorites(), weight: this.weights(), workouts: this.workouts(), forms,
+        programs: this.programs(),
       };
     },
 
@@ -389,6 +418,9 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
       }
       const workouts = data.workouts.filter((w) => Number.isInteger(w?.id) && w.id > 0 && isWorkout(w));
       for (const { updated: _, ...w } of workouts) this.saveWorkout(w);
+      for (const program of Array.isArray(data.programs) ? data.programs : []) {
+        if (/^c_\d+$/.test(program?.id) && isProgram(program)) this.saveProgram(program);
+      }
       if (data.profile && typeof data.profile === "object") {
         const { updated: _, ...profile } = data.profile;
         this.setProfile(profile);

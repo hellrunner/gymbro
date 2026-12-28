@@ -505,3 +505,17 @@ body:has(.turns) #toast { top: calc(var(--top) + 126px); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .button:active, .chip:active, .item:active { transform: none; }
 }
+
+/* --- своя программа --- */
+.field { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; font-weight: 600; }
+.button:disabled { opacity: 0.4; cursor: default; }
+.programs .own-program { display: flex; align-items: center; gap: 8px; }
+.programs .own-program > button:first-child { flex: 1; min-width: 0; }
+.programs .own-edit { width: auto; flex-direction: row; justify-content: center; border: 1px solid var(--line); padding: 6px 10px; }
+.programs b, .day, .sub-row .sub, .choices button > span { overflow-wrap: anywhere; }
+.sub-row .sub { min-width: 0; }
+.day-items li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.day-items .item { gap: 8px; }
+.day-items .item > span:not(.thumb) { overflow-wrap: anywhere; line-height: 1.3; }
+.day-items .icon-button { width: 44px; }
+.day-items .icon-button:disabled { opacity: 0.25; }

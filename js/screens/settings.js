@@ -3,6 +3,7 @@
 import * as catalog from "../catalog.js";
 import * as tg from "../tg.js";
 import { button, confirmSheet, h, number, plural, segmented, sheet, toast } from "../ui.js";
+import { newProgramSheet } from "./program.js";
 import { rewardSheet } from "./progress.js";
 import { programList } from "./home.js";
 
@@ -90,10 +91,15 @@ export function settings(app) {
     h("h2", null, "Программа"),
     segmented("Чья программа", Object.entries(catalog.AUDIENCES), profile.audience, (audience) => save({ audience })),
     programList(profile.audience, profile.programId, (p) => {
+      if (!catalog.program(p.id)) { // пустую сначала надо наполнить
+        router.go("program", { id: p.id });
+        return;
+      }
       save({ programId: p.id });
       tg.haptic("success");
       toast("Программа выбрана");
-    }),
+    }, { own: store.programs(), onEdit: (p) => router.go("program", { id: p.id }) }),
+    button("Собрать свою программу", () => newProgramSheet(app)),
     h("h2", null, "Гриф штанги"),
     segmented("Вес грифа", [20, 15, 10].map((kg) => [kg, `${number(kg)} кг`]), profile.bar, (bar) => save({ bar })),
     h("label", { class: "switch", for: restId },
