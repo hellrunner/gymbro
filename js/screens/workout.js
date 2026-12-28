@@ -376,6 +376,7 @@ export function summary(app, { summary: data }) {
       : h("p", { class: "note" }, "Без рекордов, но работа засчитана."),
     h("div", { class: "dock" },
       her && button(`Отправить: ${her.name}`, () => sendSummary(app, data), "big"),
+      data.rewards?.length ? button("Открыть банку желаний", () => app.router.go("jar"), "big") : null,
       button("На главную", () => app.router.reset("home"), "primary big")));
   return { el, nav: null, back: true };
 }

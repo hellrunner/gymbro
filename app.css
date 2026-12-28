@@ -490,3 +490,27 @@ progress { width: 100%; height: 14px; accent-color: var(--accent); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .button:active, .chip:active, .item:active { transform: none; }
 }
+
+/* --- банка желаний --- */
+.jar-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); text-align: left; }
+.jar-link > span { flex: 1; min-width: 0; }
+.jar-link small, .jar-link strong, .jar-head small { display: block; font-size: 14px; }
+.jar-link small { color: var(--muted); }
+.jar-link strong { color: var(--accent-text); }
+.jar .top { justify-content: flex-start; }
+.jar .top h1 { min-width: 0; font-size: 34px; }
+.jar-reward { display: flex; flex-direction: column; gap: 10px; }
+/* На зелёном фоне обычные кнопки остаются читаемыми. */
+.jar-reward .button:not(.primary) { color: var(--text); }
+.jar-head { display: flex; align-items: center; gap: 12px; }
+.jar-head .icon { width: 36px; height: 36px; }
+.wishes { display: grid; gap: 8px; }
+.wish-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); }
+.wish-text { min-width: 0; overflow-wrap: anywhere; }
+.wish-hidden { font-weight: 600; overflow-wrap: anywhere; }
+.jar-done summary { min-height: 44px; padding: 12px 0; cursor: pointer; font-weight: 600; }
+.reveal { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 140px; text-align: center; }
+.reveal .wish-text { font-size: 22px; font-weight: 600; max-width: 100%; }
+.reveal .icon { width: 56px; height: 56px; }
+.jar-shake { display: block; animation: jar-shake 0.7s ease-in-out; }
+@keyframes jar-shake { 20%, 60% { transform: rotate(-14deg); } 40%, 80% { transform: rotate(14deg); } }

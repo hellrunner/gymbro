@@ -8,7 +8,7 @@ export const LIMIT = 4096;
 const WIPE = "wipe";
 const DIRTY = "~dirty";
 const CHUNK = /^(.+)__(\d+)$/;
-const DATA_KEY = /^(profile|active|fav|weight|partner|pick|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
+const DATA_KEY = /^(profile|active|fav|weight|partner|pick|jar|wipe|w_\d+|f_[A-Za-z0-9-]+)$/;
 const BATCH = 50;
 const MAX_DELAY = 60_000;
 
@@ -37,6 +37,10 @@ function valid(key, value) {
       value.items.every((i) => Array.isArray(i) && Number.isInteger(i[0]) && typeof i[1] === "number");
   }
   if (key === "partner") return value.w === null || (Array.isArray(value.w?.days) && Array.isArray(value.w.levels) && Array.isArray(value.w.news));
+  if (key === "jar") {
+    return Array.isArray(value.items) && Array.isArray(value.used) && value.used.every((u) => typeof u === "string") &&
+      value.items.every((i) => typeof i?.id === "string" && typeof i.text === "string");
+  }
   if (key.startsWith("f_")) return Array.isArray(value.items);
   return true;
 }
@@ -337,6 +341,15 @@ export function createStore({ storage, prefix = "gym:", now = () => Date.now(), 
     },
     setPick(pick) {
       write("pick", { v: 1, w: pick });
+    },
+
+    /** «Банка желаний». В выгрузку не входит: это личное. */
+    jar() {
+      const saved = read("jar");
+      return { items: saved?.items ?? [], used: saved?.used ?? [] };
+    },
+    setJar({ items, used }) {
+      write("jar", { v: 1, items, used });
     },
 
     forms(exId) {
